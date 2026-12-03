@@ -1,0 +1,177 @@
+#if os(macOS)
+import AppKit
+
+@MainActor final class DesktopApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    let stage = DesktopStage()
+    let presentation = VitalsPresentation()
+    private var glass: GlassVitalsWindow?
+    private var newestVitals = DisplayVitals()
+    private var panelVisible: Bool { glass?.isVisible == true }
+    private var statusItem: NSStatusItem?
+    private var manuallyReduced = false
+    private var monitorsAsleep = false
+    private var macAsleep = false
+    private var userHidden = false
+    private var activePet = 0
+    private var timersActive = false
+    var onSamplerState: ((Bool, Bool) -> Void)?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = item
+        if let button = item.button {
+            let label = "Pixel Duet"
+            if let symbol = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: label) {
+                symbol.isTemplate = true
+                button.image = symbol
+            } else { button.title = "PD" }
+            button.toolTip = label
+            button.setAccessibilityLabel(label)
+        }
+        item.menu = makeMenu()
+        stage.onClick = { [weak self] pet in self?.click(pet: pet) }
+        stage.menus = { [weak self] in self?.makeMenu() ?? NSMenu() }
+        stage.onMove = { [weak self] in self?.alignPanelIfShown() }
+        stage.installContextMenus()
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        let wc = NSWorkspace.shared.notificationCenter
+        wc.addObserver(self, selector: #selector(reduceMotionChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        wc.addObserver(self, selector: #selector(screensSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        wc.addObserver(self, selector: #selector(screensWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        wc.addObserver(self, selector: #selector(macSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        wc.addObserver(self, selector: #selector(macWake), name: NSWorkspace.didWakeNotification, object: nil)
+        reduceMotionChanged()
+        refreshPresence()
+        if CommandLine.arguments.contains("--show-stats") { showPanel() }
+    }
+    func applicationWillTerminate(_ notification: Notification) {
+        onSamplerState?(false, false)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+        stage.hide()
+        if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        userHidden = false
+        refreshPresence()
+        return true
+    }
+
+    func accept(_ value: DisplayVitals) {
+        newestVitals = value
+        if panelVisible { presentation.accept(value) }
+        stage.scene.updateVitals(cpuPercent: value.cpu, memoryPercent: value.memory, batteryPercent: value.onBatteryPower ? value.battery : nil)
+    }
+    private func refreshPresence() {
+        let enabled = !userHidden && !monitorsAsleep && !macAsleep
+        if enabled { stage.show() }
+        else {
+            stage.hide()
+            glass?.orderOut(nil)
+        }
+        if timersActive != enabled {
+            timersActive = enabled
+            onSamplerState?(enabled, enabled && panelVisible)
+        }
+    }
+    private func click(pet: Int) {
+        activePet = pet
+        stage.scene.triggerSolo(pet: pet)
+        if panelVisible { closePanel() } else { showPanel() }
+    }
+    private func showPanel() {
+        if userHidden { userHidden = false; refreshPresence() }
+        guard stage.visible else { return }
+        if glass == nil {
+            glass = GlassVitalsWindow(state: presentation) { [weak self] in self?.closePanel() }
+        }
+        presentation.accept(newestVitals)
+        glass?.show(near: stage.anchor(for: activePet), in: stage.usableScreen)
+        onSamplerState?(true, true)
+    }
+    private func closePanel() {
+        glass?.orderOut(nil)
+        onSamplerState?(timersActive, false)
+    }
+    private func alignPanelIfShown() {
+        if panelVisible { glass?.align(near: stage.anchor(for: activePet), in: stage.usableScreen) }
+    }
+    @objc private func screensChanged() { stage.validatePosition(); alignPanelIfShown() }
+    @objc private func reduceMotionChanged() {
+        stage.scene.setReducedMotion(manuallyReduced || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        glass?.refreshAccessibilityAppearance()
+    }
+    @objc private func screensSleep() { monitorsAsleep = true; refreshPresence() }
+    @objc private func screensWake() { monitorsAsleep = false; refreshPresence() }
+    @objc private func macSleep() { macAsleep = true; refreshPresence() }
+    @objc private func macWake() { macAsleep = false; refreshPresence() }
+    @objc private func togglePets() { userHidden.toggle(); refreshPresence() }
+    @objc private func toggleVitals() { if panelVisible { closePanel() } else { showPanel() } }
+    @objc private func resetLocation() { userHidden = false; refreshPresence(); stage.centerOnPreferredDisplay() }
+    @objc private func toggleReduce() { manuallyReduced.toggle(); reduceMotionChanged() }
+    @objc private func quit() { NSApp.terminate(nil) }
+    @objc private func play(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? [Int], action.count == 2 else { return }
+        userHidden = false
+        refreshPresence()
+        if action[0] == 2 { stage.scene.triggerDuo(index: action[1]) }
+        else { stage.scene.triggerSolo(pet: action[0], index: action[1]) }
+    }
+    @objc private func randomDuet() { userHidden = false; refreshPresence(); stage.scene.triggerDuo() }
+
+    private func makeMenu() -> NSMenu {
+        let menu = NSMenu(title: "Pixel Duet")
+        menu.autoenablesItems = false
+        menu.delegate = self
+        return menu
+    }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu.items.isEmpty { buildMenu(menu) }
+        let pick = DuetCopy.pick
+        menu.item(withTag: MenuTag.vitals.rawValue)?.title = panelVisible
+            ? pick("Close Mac vitals", "关闭 Mac 状态") : pick("Show Mac vitals", "查看 Mac 状态")
+        menu.item(withTag: MenuTag.pets.rawValue)?.title = userHidden
+            ? pick("Show pets", "显示桌宠") : pick("Hide pets", "隐藏桌宠")
+        if let reduced = menu.item(withTag: MenuTag.motion.rawValue) {
+            let system = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            reduced.state = manuallyReduced || system ? .on : .off
+            reduced.isEnabled = !system
+            reduced.toolTip = system ? pick("Enabled in macOS Accessibility.", "已在 macOS 辅助功能中启用。") : nil
+        }
+    }
+
+    private enum MenuTag: Int { case vitals = 1, pets, motion }
+    private func buildMenu(_ menu: NSMenu) {
+        func entry(_ title: String, _ selector: Selector, _ key: String = "") -> NSMenuItem {
+            let it = NSMenuItem(title: title, action: selector, keyEquivalent: key)
+            it.target = self
+            menu.addItem(it)
+            return it
+        }
+        let pick = DuetCopy.pick
+        entry("", #selector(toggleVitals)).tag = MenuTag.vitals.rawValue
+        _ = entry(pick("Play together", "来个双宠动作"), #selector(randomDuet))
+        menu.addItem(.separator())
+        for (idx, label) in [pick("Orange pet", "橙色小宠"), pick("Purple cat", "紫色猫猫"), pick("Duets", "双宠联动")].enumerated() {
+            let sub = NSMenu(title: label)
+            let names = idx == 2 ? DuetScene.duoNames : DuetScene.soloNames
+            for (actionIndex, name) in names.enumerated() {
+                let it = NSMenuItem(title: name, action: #selector(play(_:)), keyEquivalent: "")
+                it.target = self
+                it.representedObject = [idx, actionIndex]
+                sub.addItem(it)
+            }
+            let item = NSMenuItem(title: label, action: nil, keyEquivalent: "")
+            item.submenu = sub
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        entry("", #selector(togglePets)).tag = MenuTag.pets.rawValue
+        _ = entry(pick("Move pets to this display", "移到当前显示器"), #selector(resetLocation))
+        entry(pick("Reduce motion", "减弱动态效果"), #selector(toggleReduce)).tag = MenuTag.motion.rawValue
+        menu.addItem(.separator())
+        _ = entry(pick("Quit Pixel Duet", "退出 Pixel Duet"), #selector(quit), "q")
+    }
+}
+#endif
