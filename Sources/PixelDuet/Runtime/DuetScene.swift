@@ -274,7 +274,7 @@ import AppKit
         let time = ProcessInfo.processInfo.systemUptime
         if next != latestShown && time - lastReaction >= 45 {
             latestShown = next; lastReaction = time
-            triggerDuo(index:next == .unplugSoon ? 14 : next == .crowded ? 12 : 11)
+            if let reaction = DuetScore.reaction(to:next) { triggerDuo(index:reaction) }
         } else if changed {
             // Quiet and low-power modes keep their expressive face, not an automatic dance.
             refreshRestingFace()

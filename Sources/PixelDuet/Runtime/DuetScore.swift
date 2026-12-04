@@ -48,6 +48,16 @@ struct DuetScore {
     static let solos = PetSpritePixels.poses
     static func nextSolo(_ current: Int) -> Int { (current + soloStep) % solos.count }
     static func nextDuet(_ current: Int) -> Int { (current + duetStep) % all.count }
+    private static let byName = Dictionary(uniqueKeysWithValues: all.enumerated().map { ($1.name, $0) })
+    /// Vital-sign reactions are named, so reordering or appending scores can't swap them.
+    static func reaction(to condition: DuetVitalsLatch.Condition) -> Int? {
+        switch condition {
+        case .neutral: return nil
+        case .busy: return byName["Cool-down fan"]
+        case .crowded: return byName["Quiet company"]
+        case .unplugSoon: return byName["Battery break"]
+        }
+    }
     private static let soloStep = cycleStep(count: solos.count, preferred: 13)
     private static let duetStep = cycleStep(count: all.count, preferred: 7)
     /// A stride coprime with `count` visits every entry once before repeating,

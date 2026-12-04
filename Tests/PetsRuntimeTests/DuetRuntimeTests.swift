@@ -36,6 +36,13 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertEqual(index,13)
         XCTAssertEqual(DuetScore.solos,PetSpritePixels.poses)
     }
+    func testVitalReactionsAreTheIntendedScores() {
+        func name(_ c: DuetVitalsLatch.Condition) -> String? { DuetScore.reaction(to:c).map { DuetScore.all[$0].name } }
+        XCTAssertEqual(name(.busy),"Cool-down fan")
+        XCTAssertEqual(name(.crowded),"Quiet company")
+        XCTAssertEqual(name(.unplugSoon),"Battery break")
+        XCTAssertNil(name(.neutral))
+    }
     func testAutomaticDuetsVisitEveryChoreographyBeforeRepeating() {
         var seen = Set<Int>(), index = 0
         for _ in DuetScore.all { XCTAssertTrue(seen.insert(index).inserted); index = DuetScore.nextDuet(index) }
