@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Pixel Duet (enrolled Mac channel)</title>
+    <description>Updates for explicitly enrolled, locally built Pixel Duet apps</description>
+    <link>https://github.com/sundaysebasidian-byte/PixelDuet</link>
+    <item>
+      <title>Pixel Duet 0.1.5</title>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>0.1.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure sparkle:installationType="application" sparkle:edSignature="4ewDlfBeHc+Gk0PLmAi/9bG/W1riqnEaNBdcBOPG84X9Tdk/bth8VUmaxe93pioVknGQh4VBdawNAb6rqtpUAQ==" url="https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/v0.1.5/Pixel-Duet-local-macOS.zip" length="1310590" type="application/octet-stream"></enclosure>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: uYUGQeu395Mlx876w6klFI9tg1xWuf9zxjreZueOjvloA4HIqW49EnWAxrPtxRWP9ChG43iKPaHYtdDON5qtAA==
+length: 1208
+-->
