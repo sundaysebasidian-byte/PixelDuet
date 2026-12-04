@@ -13,7 +13,7 @@ import AppKit
     private var macAsleep = false
     private var userHidden = false
     private var activePet = 0
-    private var timersActive = false
+    private var restorePanel = false
     var onSamplerState: ((Bool, Bool) -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -30,17 +30,18 @@ import AppKit
         }
         item.menu = makeMenu()
         stage.onClick = { [weak self] pet in self?.click(pet: pet) }
-        stage.menus = { [weak self] in self?.makeMenu() ?? NSMenu() }
         stage.onMove = { [weak self] in self?.alignPanelIfShown() }
-        stage.installContextMenus()
+        stage.installContextMenus(makeMenu)
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        nc.addObserver(self, selector: #selector(powerModeChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         let wc = NSWorkspace.shared.notificationCenter
         wc.addObserver(self, selector: #selector(reduceMotionChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         wc.addObserver(self, selector: #selector(screensSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
         wc.addObserver(self, selector: #selector(screensWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
         wc.addObserver(self, selector: #selector(macSleep), name: NSWorkspace.willSleepNotification, object: nil)
         wc.addObserver(self, selector: #selector(macWake), name: NSWorkspace.didWakeNotification, object: nil)
+        powerModeChanged()
         reduceMotionChanged()
         refreshPresence()
         if CommandLine.arguments.contains("--show-stats") { showPanel() }
@@ -60,19 +61,24 @@ import AppKit
 
     func accept(_ value: DisplayVitals) {
         newestVitals = value
+        powerModeChanged()
         if panelVisible { presentation.accept(value) }
         stage.scene.updateVitals(cpuPercent: value.cpu, memoryPercent: value.memory, batteryPercent: value.onBatteryPower ? value.battery : nil)
     }
     private func refreshPresence() {
         let enabled = !userHidden && !monitorsAsleep && !macAsleep
-        if enabled { stage.show() }
-        else {
+        if userHidden { restorePanel = false }
+        guard enabled != stage.visible else { return }
+        if enabled {
+            stage.show()
+            if restorePanel { restorePanel = false; showPanel() }
+            else { onSamplerState?(true, false) }
+        } else {
+            restorePanel = !userHidden && panelVisible
             stage.hide()
             glass?.orderOut(nil)
-        }
-        if timersActive != enabled {
-            timersActive = enabled
-            onSamplerState?(enabled, enabled && panelVisible)
+            glass = nil  // Drop hosting and blur layers while the whole stage is hidden.
+            onSamplerState?(false, false)
         }
     }
     private func click(pet: Int) {
@@ -92,10 +98,14 @@ import AppKit
     }
     private func closePanel() {
         glass?.orderOut(nil)
-        onSamplerState?(timersActive, false)
+        onSamplerState?(stage.visible, false)
     }
     private func alignPanelIfShown() {
         if panelVisible { glass?.align(near: stage.anchor(for: activePet), in: stage.usableScreen) }
+    }
+    @objc private func powerModeChanged() {
+        let lowBattery = newestVitals.onBatteryPower && (newestVitals.battery.map { $0 <= 20 } ?? false)
+        stage.scene.setEnergySaving(ProcessInfo.processInfo.isLowPowerModeEnabled || lowBattery)
     }
     @objc private func screensChanged() { stage.validatePosition(); alignPanelIfShown() }
     @objc private func reduceMotionChanged() {
