@@ -67,6 +67,7 @@ import AppKit
     }
     private func refreshPresence() {
         let enabled = !userHidden && !monitorsAsleep && !macAsleep
+        if userHidden { restorePanel = false }
         guard enabled != stage.visible else { return }
         if enabled {
             stage.show()

@@ -14,8 +14,11 @@ import Combine
         let app = DesktopApp()
         let menu = NSMenu()
         app.menuNeedsUpdate(menu)
-        let actions = menu.items.compactMap(\.submenu).flatMap(\.items)
-        precondition(actions.count >= 48)
+        let groups = menu.items.compactMap(\.submenu).map(\.items)
+        precondition(groups.map(\.count) == [40, 40, 36], "missing selectable expressions/duets")
+        precondition(groups.allSatisfy { Set($0.map(\.title)).count == $0.count })
+        let actions = groups.flatMap { $0 }
+        precondition(actions.allSatisfy { $0.action != nil && $0.target === app })
         for _ in 0..<20 {
             app.menuNeedsUpdate(menu)
             let now = menu.items.compactMap(\.submenu).flatMap(\.items)
@@ -54,7 +57,12 @@ import Combine
         event("macWake"); expect(true, true, 4)
         event("togglePets"); expect(false, false, 5)
         event("togglePets"); expect(true, false, 6)
-        event("togglePets"); expect(false, false, 7)
+        event("toggleVitals"); expect(true, true, 7)
+        event("screensSleep"); expect(false, false, 8)
+        event("togglePets"); expect(false, false, 8)
+        event("screensWake"); expect(false, false, 8)
+        event("togglePets"); expect(true, false, 9)
+        event("togglePets"); expect(false, false, 10)
         print("Desktop lifecycle: open card survives overlapping display/mac sleep; manual hide clears it; no extra sampling loops")
     }
 
