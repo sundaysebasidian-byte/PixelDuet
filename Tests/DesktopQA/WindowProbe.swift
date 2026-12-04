@@ -22,7 +22,7 @@ import Combine
         precondition(submenus.count == 6)
         let groups = submenus.prefix(3).map(\.items)
         let wardrobe = submenus[3].items.compactMap(\.submenu).map(\.items)
-        precondition(wardrobe.map(\.count) == [7,7])
+        precondition(wardrobe.map(\.count) == [PetOutfit.allCases.count, PetOutfit.allCases.count] && PetOutfit.allCases.count == 11)
         precondition(wardrobe.allSatisfy { $0.first?.state == .on && $0.allSatisfy { $0.image != nil } })
         let scene = app.stage.scene
         scene.setVisible(true)
