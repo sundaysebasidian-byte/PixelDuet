@@ -4,7 +4,7 @@ enum BatteryState: Equatable { case charging, full, discharging, onAC, notPresen
 
 struct VitalSample {
     let cpuPercent: Double?
-    /// Active + wired + physical compressor pages. This is an estimate, not memory pressure.
+    /// Non-purgeable anonymous memory + wired memory + physical compressor storage. This is an estimate, not memory pressure.
     let memoryUsedBytes: UInt64?
     let memoryTotalBytes: UInt64
     let batteryPercent: Int?
@@ -36,6 +36,14 @@ struct CPUWindow {
     }
 }
 
+/// Matches the physical categories of Memory Used, not all resident file caches or pressure.
+func usedMemoryBytes(anonymous: UInt32, purgeable: UInt32, wired: UInt32, compressed: UInt32,
+                     pageSize: UInt64, total: UInt64) -> UInt64? {
+    guard pageSize > 0, total > 0 else { return nil }
+    let app = UInt64(anonymous - min(anonymous, purgeable))
+    return min(total / pageSize, app + UInt64(wired) + UInt64(compressed)) * pageSize
+}
+
 struct BatteryReading {
     let percent: Int?
     let state: BatteryState
@@ -44,13 +52,13 @@ struct BatteryReading {
 
     static func internalCell(current: Int?, maximum: Int?, charging: Bool, charged: Bool, ac: Bool?) -> Self {
         let percentage: Int?
-        if let current, let maximum, current >= 0, maximum > 0 {
-            percentage = Int((100 * min(1, Double(current) / Double(maximum))).rounded())
+        if let current, let maximum, current >= 0, maximum > 0, current <= maximum {
+            percentage = Int((100 * Double(current) / Double(maximum)).rounded())
         } else { percentage = nil }
         let state: BatteryState
-        if charging { state = .charging }
-        else if ac == false { state = .discharging }
-        else if charged || (ac == true && percentage == 100) { state = .full }
+        if ac == false { state = .discharging }
+        else if charging { state = .charging }
+        else if ac == true && charged { state = .full }
         else if ac == true { state = .onAC }
         else { state = .unknown }
         return Self(percent: percentage, state: state)
