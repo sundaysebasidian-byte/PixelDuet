@@ -6,6 +6,7 @@ import AppKit
     let presentation = VitalsPresentation()
     private let updates = PixelDuetUpdater()
     private let behaviorDefaults: UserDefaults
+    private let pointerLocation: () -> CGPoint
     private var glass: GlassVitalsWindow?
     private var newestVitals = DisplayVitals()
     private var panelVisible: Bool { glass?.isVisible == true }
@@ -22,8 +23,9 @@ import AppKit
     private var hoverWork: DispatchWorkItem?
     var onSamplerState: ((Bool, Bool) -> Void)?
 
-    init(behaviorDefaults: UserDefaults = .standard) {
+    init(behaviorDefaults: UserDefaults = .standard, pointerLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation }) {
         self.behaviorDefaults = behaviorDefaults
+        self.pointerLocation = pointerLocation
         super.init()
         stage.scene.setBehavior(DuetBehavior.load(from: behaviorDefaults))
     }
@@ -50,6 +52,7 @@ import AppKit
         nc.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         nc.addObserver(self, selector: #selector(powerModeChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         let wc = NSWorkspace.shared.notificationCenter
+        wc.addObserver(self, selector: #selector(activeSpaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         wc.addObserver(self, selector: #selector(reduceMotionChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         wc.addObserver(self, selector: #selector(screensSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
         wc.addObserver(self, selector: #selector(screensWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
@@ -73,10 +76,12 @@ import AppKit
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         userHidden = false
         refreshPresence()
+        stage.refreshInputPresentation()
         return true
     }
 
     func accept(_ value: DisplayVitals) {
+        guard stage.visible else { return }
         newestVitals = value
         powerModeChanged()
         if panelVisible { presentation.accept(value) }
@@ -99,13 +104,17 @@ import AppKit
             stage.hide()
             glass?.orderOut(nil)
             glass = nil  // Drop hosting and blur layers while the whole stage is hidden.
+            newestVitals = DisplayVitals()
+            presentation.accept(newestVitals)
+            powerModeChanged()
+            stage.scene.updateVitals(cpuPercent:nil,memoryPercent:nil,batteryPercent:nil)
             onSamplerState?(false, false)
         }
     }
     private func click(pet: Int) {
         stage.scene.triggerSolo(pet: pet)
     }
-    private func hover(pet: Int, inside: Bool) {
+    func hover(pet: Int, inside: Bool) {
         if inside { hoveredPet = pet }
         else if hoveredPet == pet { hoveredPet = nil }
         updateHover()
@@ -117,14 +126,15 @@ import AppKit
     }
     private func updateHover() {
         hoverWork?.cancel()
-        guard stage.visible, !panelPinned else { return }
+        guard stage.visible, !panelPinned, hoveredPet != nil || panelVisible else { return }
         let delay = hoveredPet == nil ? 0.24 : 0.16
         let task = DispatchWorkItem { [weak self] in
             guard let self, self.stage.visible, !self.panelPinned else { return }
-            if let pet = self.hoveredPet {
+            if let pet = self.hoveredPet, self.stage.isPointerOverPet(pet, at: self.pointerLocation()) {
                 self.activePet = pet
                 self.showPanel(pinned: false)
             } else if !self.hoveringVitals {
+                self.hoveredPet = nil
                 self.closePanel()
             }
         }
@@ -151,6 +161,7 @@ import AppKit
     }
     private func closePanel() {
         hoverWork?.cancel()
+        hoveredPet = nil
         hoveringVitals = false
         panelPinned = false
         guard panelVisible else { return }
@@ -166,7 +177,8 @@ import AppKit
         let lowBattery = newestVitals.onBatteryPower && (newestVitals.battery.map { $0 <= 20 } ?? false)
         stage.scene.setEnergySaving(ProcessInfo.processInfo.isLowPowerModeEnabled || lowBattery)
     }
-    @objc private func screensChanged() { stage.validatePosition(); alignPanelIfShown() }
+    @objc private func screensChanged() { activeSpaceChanged() }
+    @objc private func activeSpaceChanged() { stage.refreshInputPresentation(); alignPanelIfShown() }
     @objc private func reduceMotionChanged() {
         stage.scene.setReducedMotion(manuallyReduced || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         glass?.refreshAccessibilityAppearance()

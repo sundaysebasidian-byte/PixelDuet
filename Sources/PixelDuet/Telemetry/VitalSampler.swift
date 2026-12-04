@@ -17,7 +17,8 @@ final class VitalSampler {
     init() {
         host = mach_host_self()
         var token: Int32 = -1
-        if notify_register_check(kIOPSNotifyPowerSource, &token) == NOTIFY_STATUS_OK { batteryToken = token }
+        // Includes charge-percentage updates without running a callback or waking the sampler.
+        if notify_register_check(kIOPSNotifyTimeRemaining, &token) == NOTIFY_STATUS_OK { batteryToken = token }
         var bytes: vm_size_t = 0
         pageBytes = host_page_size(host, &bytes) == KERN_SUCCESS ? UInt64(bytes) : 0
     }
@@ -67,8 +68,8 @@ final class VitalSampler {
     }
 
     private func batteryReading(at now: TimeInterval) -> BatteryReading {
-        // No callback or extra wakeups. AC changes invalidate at the next sample; capacity
-        // is refreshed within 12 s even if powerd emits no source-change notification.
+        // Charge/AC changes invalidate at the next sample (2 s with the panel open).
+        // Keep a 12-second cache limit even if powerd emits no notification.
         var changed: Int32 = 0
         if batteryToken >= 0, notify_check(batteryToken, &changed) == NOTIFY_STATUS_OK, changed == 0,
            now - batteryTime < 12, let cachedBattery { return cachedBattery }
@@ -89,15 +90,25 @@ final class VitalSampler {
 
     static func selectBattery<S: Sequence>(_ sources: S) -> BatteryReading where S.Element == [String: Any]? {
         var incomplete = false
+        var fallback: BatteryReading?
         for description in sources {
             guard let d = description, let type = d[kIOPSTypeKey] as? String else { incomplete = true; continue }
             guard type == kIOPSInternalBatteryType, d[kIOPSIsPresentKey] as? Bool != false else { continue }
             let supply = d[kIOPSPowerSourceStateKey] as? String
             let ac: Bool? = supply == kIOPSACPowerValue ? true : supply == kIOPSBatteryPowerValue ? false : nil
-            return .internalCell(current: d[kIOPSCurrentCapacityKey] as? Int, maximum: d[kIOPSMaxCapacityKey] as? Int,
-                                 charging: d[kIOPSIsChargingKey] as? Bool ?? false,
-                                 charged: d[kIOPSIsChargedKey] as? Bool ?? false, ac: ac)
+            let reading = BatteryReading.internalCell(current: integerCapacity(d[kIOPSCurrentCapacityKey]),
+                                                      maximum: integerCapacity(d[kIOPSMaxCapacityKey]),
+                                                      charging: d[kIOPSIsChargingKey] as? Bool ?? false,
+                                                      charged: d[kIOPSIsChargedKey] as? Bool ?? false, ac: ac)
+            if reading.percent != nil, reading.state != .unknown { return reading }
+            if fallback == nil || (fallback?.percent == nil && reading.percent != nil) { fallback = reading }
         }
-        return incomplete ? .unavailable : .absent
+        return fallback ?? (incomplete ? .unavailable : .absent)
+    }
+
+    private static func integerCapacity(_ value: Any?) -> Int? {
+        // Swift bridges CFBoolean true to 1. IOPS capacity requires a numeric CFNumber.
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        return number as? Int
     }
 }

@@ -26,12 +26,12 @@ import SpriteKit
     var down: ((NSEvent) -> Void)?
     var drag: ((NSEvent) -> Void)?
     var up: ((NSEvent) -> Void)?
-    var primaryAction: (() -> Void)?
+    var primaryAction: (() -> Bool)?
     var hover: ((Bool) -> Void)?
     private var tracking: NSTrackingArea?
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
+        guard tracking == nil else { return }
         let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                   owner: self, userInfo: nil)
         tracking = area
@@ -44,9 +44,7 @@ import SpriteKit
     override func mouseDragged(with event: NSEvent) { drag?(event) }
     override func mouseUp(with event: NSEvent) { up?(event) }
     override func accessibilityPerformPress() -> Bool {
-        guard let primaryAction else { return false }
-        primaryAction()
-        return true
+        primaryAction?() ?? false
     }
 }
 
@@ -67,7 +65,6 @@ import SpriteKit
     private struct Gesture {
         let pet: Int
         let start: NSPoint
-        var last: NSPoint
         var time: TimeInterval
         let origin: NSPoint
         let moveStage: Bool
@@ -75,8 +72,11 @@ import SpriteKit
         var velocity = CGVector.zero
     }
     private var gesture: Gesture?
+    private var inputRecovery: DispatchWorkItem?
+    private let primaryIsPressed: () -> Bool
 
-    init() {
+    init(primaryIsPressed: @escaping () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }) {
+        self.primaryIsPressed = primaryIsPressed
         // Configure the native surface before AppKit attaches it to the window.
         view.allowsTransparency = true
         canvas.contentView = view
@@ -89,10 +89,14 @@ import SpriteKit
             hit.setAccessibilityLabel(index == 0 ? DuetCopy.pick("Orange pet", "橙色小宠")
                                              : DuetCopy.pick("Purple cat", "紫色猫猫"))
             hit.setAccessibilityHelp(DuetCopy.pick("Click to change expression; drag to move the pets.", "点按变换表情，拖动移动桌宠。"))
-            hit.primaryAction = { [weak self] in self?.onClick?(index) }
+            hit.primaryAction = { [weak self] in
+                guard let self, self.visible, let onClick = self.onClick else { return false }
+                onClick(index)
+                return true
+            }
             hit.down = { [weak self] event in self?.begin(index, event) }
-            hit.drag = { [weak self] event in self?.drag(event) }
-            hit.up = { [weak self] event in self?.end(event) }
+            hit.drag = { [weak self] event in self?.drag(index, event) }
+            hit.up = { [weak self] event in self?.end(index, event) }
             hit.hover = { [weak self] inside in
                 guard let self, self.visible, self.gesture?.dragging != true else { return }
                 self.onHover?(index, inside)
@@ -111,8 +115,8 @@ import SpriteKit
     }
     func show() {
         guard !visible else { return }
-        visible = true
         validatePosition()
+        visible = true
         scene.setVisible(true)
         canvas.orderFrontRegardless()
         syncHitPanels()
@@ -125,6 +129,37 @@ import SpriteKit
         for panel in inputPanels { panel.orderOut(nil) }
         canvas.orderOut(nil)
     }
+    /// Re-register hit targets when WindowServer changes Spaces or displays.
+    /// Only an interrupted gesture needs a release check. An idle stage never polls.
+    func refreshInputPresentation() {
+        guard visible else { return }
+        let pressed = primaryIsPressed()
+        if gesture != nil, pressed {
+            guard inputRecovery == nil else { return }
+            let task = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.inputRecovery = nil
+                self.refreshInputPresentation()
+            }
+            inputRecovery = task
+            DispatchQueue.main.asyncAfter(deadline:.now() + 0.12,execute:task)
+            return
+        }
+        cancelGesture()
+        validatePosition()
+        syncHitPanels()
+        // Don't force the targets to front during unrelated or system UI mouse-down.
+        guard !pressed else { return }
+        for panel in inputPanels where panel.isVisible {
+            panel.orderFrontRegardless()
+        }
+    }
+
+    func isPointerOverPet(_ pet: Int, at location: CGPoint = NSEvent.mouseLocation) -> Bool {
+        let panel = inputPanels[pet]
+        return visible && panel.isVisible && panel.frame.contains(location)
+    }
+
     func syncHitPanels() {
         let (a, b) = scene.currentHitRegions()
         update(a, b)
@@ -180,25 +215,31 @@ import SpriteKit
         event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
     }
     private func cancelGesture() {
+        cancelInputRecovery()
         if gesture?.dragging == true && gesture?.moveStage == false { scene.endDrag() }
         gesture = nil
     }
 
+    private func cancelInputRecovery() {
+        inputRecovery?.cancel(); inputRecovery = nil
+    }
+
     private func begin(_ pet: Int, _ event: NSEvent) {
+        guard visible else { return }
+        let p = eventPoint(event)
         // A space switch or click into another window can consume the previous
         // release. Clear that held pose before the next press starts a gesture.
         cancelGesture()
         syncHitPanels()
-        let p = eventPoint(event)
-        gesture = Gesture(pet: pet, start: p, last: p, time: event.timestamp, origin: canvas.frame.origin,
+        gesture = Gesture(pet: pet, start: p, time: event.timestamp, origin: canvas.frame.origin,
                           moveStage: !event.modifierFlags.contains(.option))
     }
-    private func drag(_ event: NSEvent) {
-        guard var g = gesture else { return }
+    private func drag(_ pet: Int, _ event: NSEvent) {
+        guard var g = gesture, g.pet == pet else { return }
         let p = eventPoint(event)
         let dx = p.x - g.start.x, dy = p.y - g.start.y
         if !g.dragging {
-            guard hypot(dx, dy) >= 3 else { return }
+            guard DesktopPlacement.isDrag(from:g.start,to:p) else { return }
             g.dragging = true
             gesture = g
             onDragStarted?()
@@ -208,22 +249,29 @@ import SpriteKit
             let f = usableScreen(near: p)
             moveCanvas(to: NSPoint(x: g.origin.x + dx, y: g.origin.y + dy), in: f)
         } else {
-            let now = pointInScene(p), before = pointInScene(g.last)
-            let dt = CGFloat(max(event.timestamp - g.time, 1.0 / 240))
-            g.velocity = CGVector(dx: max(-400, min(400, (now.x - before.x) / dt)),
-                                  dy: max(-400, min(400, (now.y - before.y) / dt)))
-            scene.moveDrag(to: now)
+            let before = scene.currentHitRegions()
+            scene.moveDrag(to: pointInScene(p))
+            g.velocity = DesktopPlacement.releaseVelocity(from: g.pet == 0 ? before.0 : before.1,
+                        to: g.pet == 0 ? scene.currentHitRegions().0 : scene.currentHitRegions().1,
+                        elapsed: event.timestamp - g.time)
         }
-        g.last = p
         g.time = event.timestamp
         gesture = g
     }
-    private func end(_ event: NSEvent) {
-        guard let g = gesture else { return }
+    private func end(_ pet: Int, _ event: NSEvent) {
+        guard let g = gesture, g.pet == pet else { return }
         gesture = nil
+        let needsRefresh = inputRecovery != nil
+        cancelInputRecovery()
+        defer { if needsRefresh { refreshInputPresentation() } }
         if g.dragging {
-            if !g.moveStage { scene.endDrag(velocity: event.timestamp - g.time < 0.10 ? g.velocity : .zero) }
-        } else { onClick?(g.pet) }
+            if !g.moveStage {
+                let age = event.timestamp - g.time
+                scene.endDrag(velocity: (0..<0.10).contains(age) ? g.velocity : .zero)
+            }
+        } else if !DesktopPlacement.isDrag(from:g.start,to:eventPoint(event)) {
+            onClick?(g.pet)
+        }
     }
 }
 #endif

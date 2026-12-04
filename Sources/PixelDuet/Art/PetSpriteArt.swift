@@ -9,6 +9,8 @@ enum PetSpriteArt {
     private static let indices = Dictionary(uniqueKeysWithValues: poseIDs.enumerated().map { ($1, $0) })
     // Public reduced-motion contract: a single expressive representative frame, phase independent.
     private static let stillFrames = [0,2,1,1,2,1,0,0,2,0,0,0,1,1,2,1,1,0,1,1,2,0,2,1,2,0,2,2,2,2,2,1,1,2,1,2,0,2,2,2]
+    private static let colorSpace = CGColorSpaceCreateDeviceRGB()
+    private static let pixelColors = PetSpritePixels.colors.map(\.bigEndian)
     private static var cache = [SKTexture?](repeating: nil, count: PetSpritePixels.offsets.count - 1)
 
     static func texture(character: String, pose: String, frame: Int, reducedMotion: Bool = false) -> SKTexture {
@@ -22,24 +24,27 @@ enum PetSpriteArt {
         let key = Int(PetSpritePixels.slots[((pet == 1 ? poseIDs.count : 0) + a) * 4 + f])
         if let texture = cache[key] { return texture }
         let w = PetSpritePixels.width, h = PetSpritePixels.height
-        var rgba = [UInt8](repeating: 0, count: w * h * 4)
-        var dst = 0
-        for run in PetSpritePixels.runs[PetSpritePixels.offsets[key]..<PetSpritePixels.offsets[key + 1]] {
-            let count = Int(run >> 4) + 1
-            let color = PetSpritePixels.colors[Int(run & 15)]
-            for _ in 0..<count {
-                rgba[dst] = UInt8(truncatingIfNeeded: color >> 24)
-                rgba[dst+1] = UInt8(truncatingIfNeeded: color >> 16)
-                rgba[dst+2] = UInt8(truncatingIfNeeded: color >> 8)
-                rgba[dst+3] = UInt8(truncatingIfNeeded: color)
-                dst += 4
+        // Every run is a packed RGBA color. Writing a complete pixel avoids
+        // per-channel work and lets the compiler initialize a whole run at once.
+        let pixels = withUnsafeTemporaryAllocation(of: UInt32.self, capacity: w * h) { rgba in
+            let buffer = rgba.baseAddress!
+            var dst = 0
+            for run in PetSpritePixels.runs[PetSpritePixels.offsets[key]..<PetSpritePixels.offsets[key + 1]] {
+                let count = Int(run >> 4) + 1
+                precondition(dst <= rgba.count - count)
+
+                let color = pixelColors[Int(run & 15)]
+                buffer.advanced(by: dst).initialize(repeating: color, count: count)
+                dst += count
             }
+            precondition(dst == rgba.count)
+            return Data(bytes: buffer, count: rgba.count * MemoryLayout<UInt32>.stride)
         }
         // CGImage interprets a top-first scanline buffer consistently, unlike raw GL textures.
-        let provider = CGDataProvider(data: Data(rgba) as CFData)!
+        let provider = CGDataProvider(data: pixels as CFData)!
         let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
         let bitmap = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
-                             bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                             bytesPerRow: w * 4, space: colorSpace,
                              bitmapInfo: info, provider: provider, decode: nil,
                              shouldInterpolate: false, intent: .defaultIntent)!
         let tex = SKTexture(cgImage: bitmap)
