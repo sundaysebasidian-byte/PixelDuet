@@ -194,12 +194,23 @@ import AppKit
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func play(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? [Int], action.count == 2 else { return }
-        userHidden = false
-        refreshPresence()
+        prepareMenuPlayback()
         if action[0] == 2 { stage.scene.triggerDuo(index: action[1]) }
         else { stage.scene.triggerSolo(pet: action[0], index: action[1]) }
     }
-    @objc private func randomDuet() { userHidden = false; refreshPresence(); stage.scene.triggerDuo() }
+    @objc private func randomDuet() { prepareMenuPlayback(); stage.scene.triggerDuo() }
+
+    private func prepareMenuPlayback() {
+        // Accessibility and programmatic selection need not open a tracking menu.
+        stage.cancelGesture()
+        userHidden = false
+        refreshPresence()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        // Menu tracking owns the pointer even if the menu is later dismissed.
+        stage.cancelGesture()
+    }
 
     private func makeMenu() -> NSMenu {
         let menu = NSMenu(title: "Pixel Duet")

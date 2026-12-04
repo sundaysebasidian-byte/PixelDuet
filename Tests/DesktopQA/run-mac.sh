@@ -8,3 +8,10 @@ swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library Sources/PixelDue
 # Project contains no whitespace in Swift source paths; skip the app entry point.
 swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library $(find Sources/PixelDuet -name '*.swift' ! -name main.swift) Tests/DesktopQA/WindowProbe.swift -o "$tmp/window"
 "$tmp/window" "$@"
+
+case " $* " in
+  *" --duets "*)
+    swiftc -j 2 -target "$(uname -m)-apple-macosx14.0" -parse-as-library $(find Sources/PixelDuet -name '*.swift' ! -name main.swift) Tests/DesktopQA/DuetMenuProbe.swift -o "$tmp/duets"
+    "$tmp/duets" "$@"
+    ;;
+esac
