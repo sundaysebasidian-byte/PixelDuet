@@ -18,3 +18,9 @@ The runtime has no Python/Pillow or image-file dependency. The checked-in screen
 The original twenty four-frame sequences for each character remain pixel-identical. The generated atlas compresses once offline, inflates once on first use, and reuses identical frames. To exercise native display pacing and texture loading without opening a window:
 
     swiftc -parse-as-library Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/MotionProbe.swift -o /tmp/duet-motion-probe && /tmp/duet-motion-probe
+
+To compare cold (uncached) native texture construction between releases, compile and run
+`TextureProbe.swift` with the two files in `Sources/PixelDuet/Art/` using `swiftc -O -parse-as-library`.
+The probe prints elapsed nanoseconds for 320 requested frames and a digest of their rendered bytes.
+Run each sample in a new process and alternate old/new on the same machine; the timing
+does not measure application launch, frame rate, or total CPU use.
