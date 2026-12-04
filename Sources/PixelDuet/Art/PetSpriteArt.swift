@@ -8,7 +8,7 @@ enum PetSpriteArt {
     static let poseIDs = PetSpritePixels.poses
     private static let indices = Dictionary(uniqueKeysWithValues: poseIDs.enumerated().map { ($1, $0) })
     // Public reduced-motion contract: a single expressive representative frame, phase independent.
-    private static let stillFrames = [0,2,1,1,2,1,0,0,2,0,0,0,1,1,2,1,1,0,1,1,2,0,2,1,2,0,2,2,2,2,2,1,1,2,1,2,0,2,2,2]
+    private static let stillFrames = [0,2,1,1,2,1,0,0,2,0,0,0,1,1,2,1,1,0,1,1,2,0,2,1,2,0,2,2,2,2,2,1,1,2,1,2,0,2,2,2,1,0,1,1,2,0,1,2]
     private static let colorSpace = CGColorSpaceCreateDeviceRGB()
     private static let pixelColors = PetSpritePixels.colors.map(\.bigEndian)
     private static var cache = [(outfit: PetOutfit, texture: SKTexture)?](repeating: nil, count: PetSpritePixels.offsets.count - 1)

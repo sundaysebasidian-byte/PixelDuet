@@ -70,7 +70,7 @@ import Combine
         precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.behavior == .quiet)
         precondition(submenus[5].items.contains { $0.target is PixelDuetUpdater })
 
-        precondition(groups.map(\.count) == [40, 40, 36], "missing selectable expressions/duets")
+        precondition(groups.map(\.count) == [48, 48, 42], "missing selectable expressions/duets")
         precondition(groups.allSatisfy { Set($0.map(\.title)).count == $0.count })
         let actions = groups.flatMap { $0 }
         precondition(actions.allSatisfy { $0.action != nil && $0.target === app })

@@ -86,7 +86,13 @@ struct DuetScore {
             .init("Comic rehearsal", [B(0.80,C("pout",0.14),C("giggle",0.74)),B(0.72,C("shake",0.24),C("blush",0.77)),B(0.86,C("giggle",0.31),C("bow",0.71))]),
             .init("Pounce practice", [B(0.80,C("pounce",0.35,165),C("listen",0.81)),B(0.72,C("bow",0.37),C("pounce",0.64,185)),B(0.86,C("prance",0.23,100),C("salute",0.76))]),
             .init("Dream waltz", [B(0.80,C("swoon",0.16),C("whistle",0.69)),B(0.72,C("sway",0.31),C("sway",0.78)),B(0.86,C("bow",0.25),C("bow",0.73))]),
-            .init("Encore", [B(0.80,C("drum",0.19),C("prance",0.82,140)),B(0.72,C("starstruck",0.32),C("salute",0.72)),B(0.86,C("bow",0.30),C("wave",0.74))])
+            .init("Encore", [B(0.80,C("drum",0.19),C("prance",0.82,140)),B(0.72,C("starstruck",0.32),C("salute",0.72)),B(0.86,C("bow",0.30),C("wave",0.74))]),
+            .init("Spin cycle", [B(0.70,C("prance",0.22,120),C("listen",0.78)),B(0.86,C("dizzy",0.30),C("startled",0.74)),B(0.80,C("dizzy",0.33),C("laugh",0.70)),B(0.72,C("pout",0.30),C("giggle",0.68))]),
+            .init("Lost sock", [B(0.76,C("puzzled",0.24),C("ponder",0.78)),B(0.70,C("fret",0.30),C("peek",0.66)),B(0.80,C("sob",0.33),C("tiptoe",0.48)),B(0.86,C("happy",0.36),C("proud",0.60))]),
+            .init("Cold front", [B(0.80,C("sway",0.20),C("shiver",0.80)),B(0.76,C("shiver",0.30),C("sneeze",0.74)),B(0.86,C("walk",0.40),C("walk",0.60)),B(0.80,C("blush",0.42),C("happy",0.58))]),
+            .init("Sore loser", [B(0.62,C("focus",0.24),C("focus",0.76)),B(0.56,C("jump",0.28,190),C("jump",0.72,240)),B(0.60,C("land",0.28),C("land",0.72)),B(0.86,C("fume",0.26),C("proud",0.70))]),
+            .init("Joke relay", [B(0.70,C("whistle",0.24),C("listen",0.74)),B(0.80,C("laugh",0.27),C("puzzled",0.72)),B(0.78,C("ponder",0.27),C("laugh",0.70)),B(0.86,C("laugh",0.30),C("laugh",0.68))]),
+            .init("Make up", [B(0.80,C("fume",0.18),C("sob",0.82)),B(0.76,C("fret",0.30),C("fret",0.70)),B(0.70,C("walk",0.42),C("walk",0.58)),B(0.86,C("blush",0.44),C("celebrate",0.58,120))])
         ]
     }()
 }

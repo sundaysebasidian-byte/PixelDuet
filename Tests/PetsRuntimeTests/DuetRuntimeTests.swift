@@ -4,9 +4,9 @@ import XCTest
 final class DuetRuntimeTests: XCTestCase {
     func testEveryChoreographyHasDistinctTimedActorDirections() {
         let scores = DuetScore.all
-        XCTAssertEqual(scores.count,36)
+        XCTAssertEqual(scores.count,42)
         XCTAssertEqual(Set(scores.map(\.name)).count,scores.count)
-        XCTAssertEqual(Set(DuetScore.solos).count,40)
+        XCTAssertEqual(Set(DuetScore.solos).count,48)
         for (i,score) in scores.enumerated() {
             XCTAssertTrue((3...8).contains(score.beats.count),score.name)
             XCTAssertGreaterThan(score.beats.reduce(0){$0+$1.seconds},1.5)
