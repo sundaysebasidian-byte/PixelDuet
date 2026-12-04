@@ -218,7 +218,7 @@ import AppKit
     }
     func triggerDuo() {
         guard ready, visible, dragged == nil else { return }
-        let i = duoCycle; duoCycle = (duoCycle + 7) % DuetScore.all.count; triggerDuo(index:i)
+        let i = duoCycle; duoCycle = DuetScore.nextDuet(i); triggerDuo(index:i)
     }
     func triggerDuo(index: Int) {
         guard DuetScore.all.indices.contains(index) else { return }

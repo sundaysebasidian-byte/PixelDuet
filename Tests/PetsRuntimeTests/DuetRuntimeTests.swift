@@ -36,6 +36,14 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertEqual(index,13)
         XCTAssertEqual(DuetScore.solos,PetSpritePixels.poses)
     }
+    func testAutomaticDuetsVisitEveryChoreographyBeforeRepeating() {
+        var seen = Set<Int>(), index = 0
+        for _ in DuetScore.all { XCTAssertTrue(seen.insert(index).inserted); index = DuetScore.nextDuet(index) }
+        XCTAssertEqual(index,0)
+        XCTAssertEqual(DuetScore.cycleStep(count:42,preferred:7),11)
+        XCTAssertEqual(DuetScore.cycleStep(count:36,preferred:7),7)
+        XCTAssertEqual(DuetScore.cycleStep(count:1,preferred:7),1)
+    }
     func testMotionEasesIntoWiderTravelAndHonorsEnergySaving() {
         XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true),24)
         XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true,saving:true),20)

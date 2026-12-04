@@ -46,7 +46,19 @@ struct DuetScore {
     let name: String, beats: [DuetBeat]
     init(_ name: String, _ beats: [DuetBeat]) { self.name = name; self.beats = beats }
     static let solos = PetSpritePixels.poses
-    static func nextSolo(_ current: Int) -> Int { (current + 13) % solos.count }
+    static func nextSolo(_ current: Int) -> Int { (current + soloStep) % solos.count }
+    static func nextDuet(_ current: Int) -> Int { (current + duetStep) % all.count }
+    private static let soloStep = cycleStep(count: solos.count, preferred: 13)
+    private static let duetStep = cycleStep(count: all.count, preferred: 7)
+    /// A stride coprime with `count` visits every entry once before repeating,
+    /// however many moves or duets are added later.
+    static func cycleStep(count: Int, preferred: Int) -> Int {
+        guard count > 1 else { return 1 }
+        func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+        var step = max(1, preferred % count)
+        while gcd(step, count) != 1 { step += 1 }
+        return step
+    }
     static let all: [DuetScore] = {
         typealias C = PetCue
         typealias B = DuetBeat
