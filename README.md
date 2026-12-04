@@ -5,7 +5,7 @@
 Two pixel pets live on your Mac desktop. Hover over a pet to see Mac vitals,
 or click it to change its action. Drag either pet to move the pair around the
 desktop and between displays. Option-drag moves one pet within the pair's play
-area. The paw icon opens their menu.
+area; let go mid-motion to toss it, and it arcs, bounces and slides to a stop. The paw icon opens their menu.
 
 - **48 solo moves per pet, 42 duets, 11 outfits.** Choose a move directly or set their
   activity to Balanced, Quiet, or Playful. Reduce Motion follows macOS and can
