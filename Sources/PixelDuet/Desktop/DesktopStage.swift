@@ -18,6 +18,15 @@ import SpriteKit
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
     }
+    var onOcclusionChange: (() -> Void)?
+
+    func observeOcclusion() {
+        NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged),
+                                               name: NSWindow.didChangeOcclusionStateNotification, object: self)
+    }
+
+    @objc private func occlusionChanged() { onOcclusionChange?() }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
@@ -53,7 +62,7 @@ import SpriteKit
 @MainActor final class DesktopStage {
     static let size = NSSize(width: 308, height: 132)
     let scene = DuetScene(size: DesktopStage.size)
-    private let view = SKView(frame: NSRect(origin: .zero, size: DesktopStage.size))
+    private var view = SKView(frame: NSRect(origin: .zero, size: DesktopStage.size))
     private let canvas = SurfacePanel(size: DesktopStage.size, passThrough: true)
     private let inputPanels = [SurfacePanel(size: .zero, passThrough: false),
                                SurfacePanel(size: .zero, passThrough: false)]
@@ -73,15 +82,20 @@ import SpriteKit
     }
     private var gesture: Gesture?
     private var inputRecovery: DispatchWorkItem?
+    private var needsSurfaceRefresh = false
+    private var renderCheck: DispatchWorkItem?
+    private var replacingRenderer = false
     private let primaryIsPressed: () -> Bool
 
     init(primaryIsPressed: @escaping () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }) {
         self.primaryIsPressed = primaryIsPressed
-        // Configure the native surface before AppKit attaches it to the window.
-        view.allowsTransparency = true
-        canvas.contentView = view
-        view.ignoresSiblingOrder = true
-        view.autoresizingMask = [.width, .height]
+        attachRenderView(view)
+        canvas.onOcclusionChange = { [weak self] in
+            guard let self else { return }
+            self.updateRenderCheck(self.scene.awaitingFrames)
+        }
+        canvas.observeOcclusion()
+        scene.onRenderDemand = { [weak self] requested in self?.updateRenderCheck(requested) }
         for (index, panel) in inputPanels.enumerated() {
             let hit = PetInput()
             hit.setAccessibilityElement(true)
@@ -109,6 +123,69 @@ import SpriteKit
         centerOnPreferredDisplay()
     }
 
+    private func attachRenderView(_ renderer: SKView) {
+        // Configure before attachment; replacing a surface never replaces the scene.
+        renderer.allowsTransparency = true
+        renderer.ignoresSiblingOrder = true
+        renderer.autoresizingMask = [.width, .height]
+        canvas.contentView = renderer
+    }
+
+    private var isPresentedForRendering: Bool {
+        visible && canvas.isVisible && canvas.screen != nil && canvas.isOnActiveSpace
+    }
+
+    private func canRecoverRenderSurface() -> Bool {
+        if canvas.occlusionState.contains(.visible) { return true }
+        // On some displays a transparent panel reports itself occluded while
+        // its sprites still render and the pet windows are still mouse targets.
+        // A real cover over both pets is a reason not to renew their surface.
+        let ownHitWindows = inputPanels.filter(\.isVisible).map(\.windowNumber)
+        return inputPanels.contains { panel in
+            let frame = panel.frame
+            return panel.isVisible && ownHitWindows.contains(NSWindow.windowNumber(
+                at: CGPoint(x: frame.midX, y: frame.midY), belowWindowWithWindowNumber: 0))
+        }
+    }
+
+    private func updateRenderCheck(_ requested: Bool) {
+        guard !replacingRenderer else { return }
+        // The window's Space can still be settling in the same callback that
+        // orders it in. Check that state at the deadline, not before queueing.
+        guard requested, visible else {
+            renderCheck?.cancel()
+            renderCheck = nil
+            return
+        }
+        guard renderCheck == nil else { return }
+        checkRenderProgress(after: scene.completedFrames)
+    }
+
+    private func checkRenderProgress(after completed: UInt64) {
+        let check = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.renderCheck = nil
+            guard self.isPresentedForRendering, self.scene.awaitingFrames else { return }
+            if self.scene.completedFrames != completed {
+                self.checkRenderProgress(after: self.scene.completedFrames)
+                return
+            }
+            // A visible, requested SpriteKit surface can stop supplying frames after
+            // its display link is lost. Exchange the view once, keeping the score,
+            // bodies, outfits, and both WindowServer hit targets.
+            guard self.canRecoverRenderSurface() else { return }
+            self.replacingRenderer = true
+            let next = SKView(frame: self.view.frame)
+            self.view.presentScene(nil)
+            self.view = next
+            self.attachRenderView(next)
+            next.presentScene(self.scene)
+            self.replacingRenderer = false
+        }
+        renderCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.85, execute: check)
+    }
+
     func installContextMenus(_ makeMenu: () -> NSMenu) {
         // Independent menu instances: AppKit permits only one owning view per NSMenu.
         for panel in inputPanels { panel.contentView?.menu = makeMenu() }
@@ -120,39 +197,47 @@ import SpriteKit
         scene.setVisible(true)
         canvas.orderFrontRegardless()
         syncHitPanels()
+        updateRenderCheck(scene.awaitingFrames)
     }
     func hide() {
         guard visible else { return }
+        needsSurfaceRefresh = false
+        cancelInputRecovery()
         cancelGesture()
         visible = false
         scene.setVisible(false)
         for panel in inputPanels { panel.orderOut(nil) }
         canvas.orderOut(nil)
     }
-    /// Re-register hit targets when WindowServer changes Spaces or displays.
-    /// Only an interrupted gesture needs a release check. An idle stage never polls.
+    /// Re-register the entire surface after WindowServer changes Spaces or displays.
+    /// Defer reordering during any press, including one begun in a different application.
+    /// There is no idle polling; the one queued retry exists only for this transition.
     func refreshInputPresentation() {
         guard visible else { return }
-        let pressed = primaryIsPressed()
-        if gesture != nil, pressed {
+        needsSurfaceRefresh = true
+        finishSurfaceRefresh()
+    }
+
+    private func finishSurfaceRefresh() {
+        guard visible, needsSurfaceRefresh else { return }
+        if primaryIsPressed() {
             guard inputRecovery == nil else { return }
-            let task = DispatchWorkItem { [weak self] in
+            let retry = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.inputRecovery = nil
-                self.refreshInputPresentation()
+                self.finishSurfaceRefresh()
             }
-            inputRecovery = task
-            DispatchQueue.main.asyncAfter(deadline:.now() + 0.12,execute:task)
+            inputRecovery = retry
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: retry)
             return
         }
+        needsSurfaceRefresh = false
         cancelGesture()
         validatePosition()
+        canvas.orderFrontRegardless()
         syncHitPanels()
-        // Don't force the targets to front during unrelated or system UI mouse-down.
-        guard !pressed else { return }
-        for panel in inputPanels where panel.isVisible {
-            panel.orderFrontRegardless()
-        }
+        for panel in inputPanels where panel.isVisible { panel.orderFrontRegardless() }
+        updateRenderCheck(scene.awaitingFrames)
     }
 
     func isPointerOverPet(_ pet: Int, at location: CGPoint = NSEvent.mouseLocation) -> Bool {
@@ -182,6 +267,14 @@ import SpriteKit
         let p = inputPanels[pet == 1 ? 1 : 0]
         return p.isVisible ? p.frame : NSRect(x: canvas.frame.midX, y: canvas.frame.midY, width: 1, height: 1)
     }
+    /// Keep the card outside the pets' entire motion envelope, not just their pose
+    /// when the card opened. A pet can land underneath that old position seconds later.
+    func vitalsAnchor(for pet: Int) -> NSRect {
+        let petFrame = anchor(for: pet)
+        return NSRect(x: petFrame.minX, y: canvas.frame.minY,
+                      width: petFrame.width, height: canvas.frame.height)
+    }
+
     func usableScreen(near point: NSPoint) -> NSRect {
         (NSScreen.screens.first { $0.frame.contains(point) } ?? canvas.screen ?? NSScreen.main)?.visibleFrame ?? canvas.frame
     }
@@ -217,7 +310,7 @@ import SpriteKit
     /// A menu tracking loop can consume the release that belonged to a pet.
     /// Retire both the AppKit press and any SpriteKit drag; late events are then ignored.
     func cancelGesture() {
-        cancelInputRecovery()
+        if !needsSurfaceRefresh { cancelInputRecovery() }
         if gesture?.dragging == true && gesture?.moveStage == false { scene.endDrag() }
         gesture = nil
     }
@@ -263,9 +356,7 @@ import SpriteKit
     private func end(_ pet: Int, _ event: NSEvent) {
         guard let g = gesture, g.pet == pet else { return }
         gesture = nil
-        let needsRefresh = inputRecovery != nil
-        cancelInputRecovery()
-        defer { if needsRefresh { refreshInputPresentation() } }
+        defer { finishSurfaceRefresh() }
         if g.dragging {
             if !g.moveStage {
                 let age = event.timestamp - g.time

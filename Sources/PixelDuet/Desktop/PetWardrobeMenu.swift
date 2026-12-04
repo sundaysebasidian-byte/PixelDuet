@@ -45,6 +45,8 @@ import AppKit
         case .rail: return cat ? pick("Station cap", "站长帽") : pick("Skipper cap", "水手帽")
         case .winter: return cat ? pick("Berry scarf", "莓果围巾") : pick("Glacier scarf", "冰川围巾")
         case .field: return cat ? pick("Pocket camera", "口袋相机") : pick("Letter satchel", "邮差信包")
+        case .polar: return cat ? pick("Moon moth wings", "月蛾翅") : pick("Prism wings", "冰晶帆翼")
+        case .record: return cat ? pick("Vinyl pin", "黑胶胸针") : pick("Cassette headphones", "磁带耳机")
         case .night: return cat ? pick("Crescent tiara", "月牙发冠") : pick("Comet crown", "彗星王冠")
         }
     }

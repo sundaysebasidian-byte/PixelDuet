@@ -14,6 +14,7 @@ import AppKit
     private var manuallyReduced = false
     private var monitorsAsleep = false
     private var macAsleep = false
+    private var sessionInactive = false
     private var userHidden = false
     private var activePet = 0
     private var restorePanel = false
@@ -59,6 +60,8 @@ import AppKit
         wc.addObserver(self, selector: #selector(screensWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
         wc.addObserver(self, selector: #selector(macSleep), name: NSWorkspace.willSleepNotification, object: nil)
         wc.addObserver(self, selector: #selector(macWake), name: NSWorkspace.didWakeNotification, object: nil)
+        wc.addObserver(self, selector: #selector(sessionResigned), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        wc.addObserver(self, selector: #selector(sessionActivated), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
         powerModeChanged()
         reduceMotionChanged()
         refreshPresence()
@@ -89,7 +92,7 @@ import AppKit
         stage.scene.updateVitals(cpuPercent: value.cpu, memoryPercent: value.memory, batteryPercent: value.onBatteryPower ? value.battery : nil)
     }
     private func refreshPresence() {
-        let enabled = !userHidden && !monitorsAsleep && !macAsleep
+        let enabled = !userHidden && !monitorsAsleep && !macAsleep && !sessionInactive
         if userHidden { restorePanel = false }
         guard enabled != stage.visible else { return }
         if enabled {
@@ -155,7 +158,7 @@ import AppKit
         }
         panelPinned = pinned
         let wasVisible = panelVisible
-        let anchor = stage.anchor(for: activePet)
+        let anchor = stage.vitalsAnchor(for: activePet)
         presentation.accept(newestVitals)
         glass?.show(near: anchor, in: stage.usableScreen(near: NSPoint(x: anchor.midX, y: anchor.midY)))
         if !wasVisible { onSamplerState?(true, true) }
@@ -171,7 +174,7 @@ import AppKit
     }
     private func alignPanelIfShown() {
         guard panelVisible else { return }
-        let anchor = stage.anchor(for: activePet)
+        let anchor = stage.vitalsAnchor(for: activePet)
         glass?.align(near: anchor, in: stage.usableScreen(near: NSPoint(x: anchor.midX, y: anchor.midY)))
     }
     @objc private func powerModeChanged() {
@@ -185,9 +188,19 @@ import AppKit
         glass?.refreshAccessibilityAppearance()
     }
     @objc private func screensSleep() { monitorsAsleep = true; refreshPresence() }
-    @objc private func screensWake() { monitorsAsleep = false; refreshPresence() }
+    @objc private func screensWake() { monitorsAsleep = false; restoreDesktopPresentation() }
     @objc private func macSleep() { macAsleep = true; refreshPresence() }
-    @objc private func macWake() { macAsleep = false; refreshPresence() }
+    @objc private func macWake() { macAsleep = false; restoreDesktopPresentation() }
+    @objc private func sessionResigned() { sessionInactive = true; refreshPresence() }
+    @objc private func sessionActivated() { sessionInactive = false; restoreDesktopPresentation() }
+
+    private func restoreDesktopPresentation() {
+        let wasVisible = stage.visible
+        refreshPresence()
+        // If one notification already restored the stage, a later wake notification
+        // can still mean WindowServer replaced its surface registrations.
+        if wasVisible && stage.visible { activeSpaceChanged() }
+    }
     @objc private func togglePets() { userHidden.toggle(); refreshPresence() }
     @objc private func toggleVitals() { if panelVisible { closePanel() } else { showPanel() } }
     @objc private func resetLocation() { userHidden = false; refreshPresence(); stage.centerOnPreferredDisplay() }

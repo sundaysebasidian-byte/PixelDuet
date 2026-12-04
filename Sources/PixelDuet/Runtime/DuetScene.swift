@@ -8,6 +8,9 @@ import AppKit
     static let soloNames = DuetScore.solos
     private(set) var behavior: DuetBehavior = .balanced
     var onHitRegionsChanged: ((CGRect?, CGRect?) -> Void)?
+    var onRenderDemand: ((Bool) -> Void)?
+    private(set) var completedFrames: UInt64 = 0
+    private(set) var awaitingFrames = false
     private let actors = [SKNode(), SKNode()]
     private let drawings = [SKSpriteNode(), SKSpriteNode()]
     private(set) var outfits = [PetOutfit.original, .original]
@@ -19,6 +22,7 @@ import AppKit
     private var prevTime: TimeInterval?, animationTime = [0.0, 0.0]
     private var reduced = false, visible = true, ready = false, freePet: Int?, dragged: Int?
     private var saving = false, restPending = false
+    private var restPause: DispatchWorkItem?
     private var dragOffset = CGPoint.zero
     private var holdRest = DuetHoldRest()
     private var shouldPlayAutomatically: Bool { visible && !reduced && !saving && behavior != .quiet }
@@ -54,6 +58,7 @@ import AppKit
         paint(0); notifyRects(); if visible { wake() } else { view.isPaused = true }
     }
     override func willMove(from view: SKView) {
+        cancelRestPause()
         idleTask?.cancel(); idleTask = nil; prevTime = nil; super.willMove(from:view)
     }
     private func installBounds() {
@@ -75,6 +80,7 @@ import AppKit
         if v.preferredFramesPerSecond != wanted { v.preferredFramesPerSecond = wanted }
     }
     private func wake() {
+        cancelRestPause()
         restPending = false
         idleTask?.cancel(); idleTask = nil; settle = 0
         guard visible, let v = view else { return }
@@ -82,7 +88,13 @@ import AppKit
         refreshPacing()
         if v.isPaused { prevTime = nil }
         v.isPaused = false
+        requestFrames(true)
     }
+    private func requestFrames(_ requested: Bool) {
+        awaitingFrames = requested
+        onRenderDemand?(requested)
+    }
+
     private func prepareRest() {
         physicsWorld.speed = 0
         let pair = DuetSpace.settled(Double(actors[0].position.x), Double(actors[1].position.x), width:Double(size.width))
@@ -105,17 +117,37 @@ import AppKit
         restPending = true
     }
     private func refreshRestingFace() {
-        guard let v = view, restPending || v.isPaused else { return }
+        guard restPending || view?.isPaused == true else { return }
         poses = restingPoses
         paint(0)
+        presentRestingFrame()
+    }
+    private func presentRestingFrame() {
+        guard let v = view, restPending || v.isPaused else { return }
+        cancelRestPause()
         restPending = true
         v.isPaused = false
+        requestFrames(true)
     }
-    private func startRest() {
-        restPending = false
-        guard let v = view else { return }
-        v.isPaused = true
-        scheduleAmbient()
+    private func cancelRestPause() {
+        restPause?.cancel()
+        restPause = nil
+    }
+    private func finishRestAfterFrame() {
+        guard restPause == nil else { return }
+        // SpriteKit calls didFinishUpdate before rendering. Do not pause within
+        // that callback: it can suppress the frame that contains the final pose.
+        let pause = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.restPause = nil
+            guard self.visible, self.restPending, let v = self.view else { return }
+            self.restPending = false
+            v.isPaused = true
+            self.requestFrames(false)
+            self.scheduleAmbient()
+        }
+        restPause = pause
+        DispatchQueue.main.async(execute: pause)
     }
     private func scheduleAmbient() {
         idleTask?.cancel(); idleTask = nil
@@ -149,8 +181,10 @@ import AppKit
             if ready { poses = restingPoses; paint(0); notifyRects() }
             wake()
         } else {
+            cancelRestPause()
             restPending = false
             idleTask?.cancel(); idleTask = nil; view?.isPaused = true; prevTime = nil
+            requestFrames(false)
             dragged = nil; beats.removeAll(keepingCapacity:true); goals = [nil,nil]; freePet = nil
             if ready { prepareRest() }
         }
@@ -320,7 +354,8 @@ import AppKit
     }
     override func didFinishUpdate() {
         guard ready, visible else { return }
-        if restPending { startRest(); return }
+        completedFrames &+= 1
+        if restPending { finishRestAfterFrame(); return }
         var onFloor = true
         for i in 0..<2 {
             let n = actors[i], p = bounded(n.position)
@@ -340,6 +375,7 @@ import AppKit
             let other = actors[1-held], velocity = other.physicsBody?.velocity ?? .zero
             if holdRest.stationary(other.position, at:settle, speed:hypot(velocity.dx,velocity.dy)) {
                 view?.isPaused = true; prevTime = nil
+                requestFrames(false)
             }
         } else if beats.isEmpty {
             let slidingSpeed = freePet.flatMap { actors[$0].physicsBody?.velocity.dx } ?? 0
@@ -360,7 +396,7 @@ import AppKit
         guard ready, visible else { return }
         paint(max(0,lastFrame[pet]), only: pet)
         // A sleeping surface needs one presentation, not a new performance.
-        if view?.isPaused == true { restPending = true; view?.isPaused = false }
+        presentRestingFrame()
     }
     private func paint(_ fixedFrame: Int? = nil, only pet: Int? = nil) {
         for i in 0..<2 where pet == nil || pet == i {

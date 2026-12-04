@@ -45,7 +45,17 @@ import SpriteKit
             tick(scene, 0); tick(scene, 0.2); tick(scene, 0.4)
             precondition(!view.isPaused && scene.physicsWorld.speed == 0, "physics must freeze before the last resting frame")
             tick(scene, 0.41)
+            precondition(!view.isPaused, "the final frame must reach SpriteKit before pausing")
+            RunLoop.main.run(until:Date().addingTimeInterval(0.02))
             precondition(view.isPaused)
+        }
+        if runs("rest-race") {
+            let (view, scene) = makeScene()
+            tick(scene, 0); tick(scene, 0.2); tick(scene, 0.4); tick(scene, 0.41)
+            scene.triggerDuo(index: 1)
+            RunLoop.main.run(until:Date().addingTimeInterval(0.02))
+            precondition(!view.isPaused && scene.physicsWorld.speed == 1,
+                         "an old rest request must not pause a fresh cue")
         }
         if runs("quiet") {
             let (view, scene) = makeScene()
@@ -54,10 +64,12 @@ import SpriteKit
             scene.updateVitals(cpuPercent: 99, memoryPercent: nil, batteryPercent: nil)
             precondition(orange(scene).texture === texture("hot"), "rest-pending sample stranded an old face")
             tick(scene, 0.41)
+            RunLoop.main.run(until:Date().addingTimeInterval(0.02))
             precondition(view.isPaused)
             scene.updateVitals(cpuPercent: 1, memoryPercent: nil, batteryPercent: nil)
             precondition(orange(scene).texture === texture("idle") && !view.isPaused)
             tick(scene, 0.48)
+            RunLoop.main.run(until:Date().addingTimeInterval(0.02))
             precondition(view.isPaused, "resting telemetry requires just one frame")
         }
         if runs("visibility") {
