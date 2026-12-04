@@ -14,7 +14,17 @@ struct DisplayVitals: Equatable {
 @MainActor final class VitalsPresentation: ObservableObject {
     @Published private(set) var values = DisplayVitals()
     func accept(_ next: DisplayVitals) {
-        if next != values { values = next }
+        let displayed = DisplayVitals(cpu: Self.percent(next.cpu), memory: Self.percent(next.memory),
+                                     battery: Self.percent(next.battery), batteryCaption: next.batteryCaption)
+        if displayed != values { values = displayed }
+    }
+    private static func percent(_ value: Double?) -> Double? {
+        guard let value, value.isFinite else { return nil }
+        return min(max(0, value), 100).rounded()
+    }
+    static func batterySymbol(_ percent: Double?) -> String {
+        guard let percent else { return "minus" }
+        return "battery.\(Int((percent / 25).rounded()) * 25)percent"
     }
 }
 
@@ -54,7 +64,7 @@ struct VitalsCard: View {
                 meter("CPU", "cpu", state.values.cpu, accent: .init(red: 0.79, green: 0.41, blue: 0.24))
                 meter(DuetCopy.pick("Memory", "内存"), "memorychip", state.values.memory,
                       accent: .init(red: 0.60, green: 0.49, blue: 0.83))
-                meter(DuetCopy.pick("Battery", "电量"), "battery.75percent", state.values.battery,
+                meter(DuetCopy.pick("Battery", "电量"), VitalsPresentation.batterySymbol(state.values.battery), state.values.battery,
                       accent: .init(red: 0.70, green: 0.56, blue: 0.30), missing: state.values.batteryCaption)
             }
         }
@@ -72,8 +82,8 @@ struct VitalsCard: View {
 
     private func meter(_ name: String, _ icon: String, _ percent: Double?,
                        accent: Color, missing: String? = nil) -> some View {
-        let value = percent.flatMap { $0.isFinite ? min(max($0, 0), 100) : nil }
-        let text = value.map { "\(Int($0.rounded()))%" } ?? missing ?? "—"
+        let value = percent
+        let text = value.map { "\(Int($0))%" } ?? missing ?? "—"
         return HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 12)).frame(width: 15)
             Text(name).font(.system(size: 11, weight: .medium)).frame(width: 45, alignment: .leading)
@@ -111,7 +121,7 @@ struct VitalsCard: View {
         host = NSHostingView(rootView: VitalsCard(state: state, close: onClose))
         super.init(contentRect: NSRect(origin: .zero, size: Self.cardSize),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        title = DuetCopy.pick("Pixel Duet • Mac vitals", "Pixel Duet · Mac 状态")
+        title = DuetCopy.pick("Mac vitals", "Mac 状态")
         level = .floating
         hidesOnDeactivate = false
         isReleasedWhenClosed = false

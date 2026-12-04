@@ -50,14 +50,21 @@ private actor SamplingSource {
         guard next else { return }
         if !wasActive { generation &+= 1 }
         let session = generation
-        let interval: UInt64 = panel ? 2_000_000_000 : 12_000_000_000
+        let interval: Duration = panel ? .seconds(2) : .seconds(12)
         let source = self.source
         loop = Task { [weak self] in
+            var first = true
             while !Task.isCancelled {
                 let result = await source.next(session: session)
                 guard !Task.isCancelled else { return }
                 self?.receive(result)
-                do { try await Task.sleep(nanoseconds: interval) } catch { return }
+                // The first Mach sample establishes a baseline. Do not leave CPU blank
+                // until the full 12-second background interval; allow normal polls to coalesce.
+                let warming = first && result.cpu == nil
+                first = false
+                do { try await Task.sleep(for: warming ? .milliseconds(800) : interval,
+                                          tolerance: panel || warming ? .milliseconds(100) : .seconds(1)) }
+                catch { return }
             }
         }
     }

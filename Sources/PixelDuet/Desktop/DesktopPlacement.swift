@@ -8,6 +8,18 @@ enum DesktopPlacement {
                 y: min(max(origin.y, area.minY), max(area.minY, area.maxY - size.height)))
     }
 
+    /// The transparent borderless canvas is the content rectangle, the SpriteKit
+    /// scene uses resizeFill and a bottom-left anchor. Both use logical points,
+    /// including Retina and negative-origin screens. Clip before outward rounding.
+    static func inputFrame(_ region: CGRect?, canvas: CGRect) -> CGRect? {
+        guard let region, !region.isNull, !region.isInfinite,
+              region.origin.x.isFinite, region.origin.y.isFinite,
+              region.width.isFinite, region.height.isFinite else { return nil }
+        let clipped = region.intersection(CGRect(origin: .zero, size: canvas.size))
+        guard !clipped.isNull, !clipped.isEmpty else { return nil }
+        return clipped.offsetBy(dx: canvas.minX, dy: canvas.minY).integral
+    }
+
     /// Changing Dock position, work area or resolution must not teleport the pets
     /// to whichever display happens to contain the pointer. A disconnected display
     /// with no overlap returns nil so the caller can choose a safe new home.

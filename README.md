@@ -1,13 +1,21 @@
 # Pixel Duet
 
-Two tiny pixel pets for your Mac. An orange companion and a lavender cat
-live at the bottom of the desktop. Click a pet to see its reaction and open
-a small, translucent view of CPU, estimated memory use (not memory pressure), and battery state.
+Two pixel pets live on your Mac desktop. Click either pet to see a reaction
+and open the translucent Mac vitals card. Drag a pet to move it, or Option-drag
+to move both to another part of the desktop. The paw icon opens their menu.
 
-- Local by design: no account, network, telemetry upload or Accessibility access.
-- Original pixel drawings, with distinct solo moves and paired choreography.
-- Uses macOS native windowing and SpriteKit physics, with a lighter motion mode.
-- The glass panel uses the system effect where available. On earlier versions it uses native vibrancy.
+- **40 solo moves per pet, 36 duets.** Pick a move from the menu or let them
+  move on their own. Reduce Motion is available in the menu and follows macOS.
+- **Mac vitals stay local.** CPU is system-wide busy time over a sample window.
+  Memory is a physical-use estimate, not memory pressure. Battery uses the
+  Mac's internal battery reading. Unavailable readings are not shown as zero.
+- **Native desktop behavior.** SpriteKit handles movement. The vitals card
+  uses system glass when available and native vibrancy otherwise.
+- No account, network requests, telemetry upload or Accessibility permission.
+
+[Download the Apple Silicon preview](https://github.com/sundaysebasidian-byte/PixelDuet/releases)
+for macOS 14 or later. The preview is ad-hoc signed and not notarized.
+If you prefer not to install it, build from source below.
 
 ## Build a local copy
 

@@ -1,6 +1,7 @@
 #if os(macOS)
 import SpriteKit
 import AppKit
+import QuartzCore
 
 /// A small fixed stage; physics stays in points, but drawings snap to integer pixels.
 @MainActor final class DuetScene: SKScene {
@@ -13,11 +14,13 @@ import AppKit
     private var rendered = ["",""], lastFrame = [-1,-1], goals = [CGFloat?](repeating:nil,count:2)
     private var lastRects = [CGRect?](repeating:nil,count:2)
     private var beats: [DuetBeat] = [], beatIndex = 0, elapsed = 0.0, settle = 0.0
-    private var prevTime: TimeInterval?, animationTime: TimeInterval = 0
+    private var prevTime: TimeInterval?, animationTime = [0.0, 0.0]
     private var reduced = false, visible = true, ready = false, freePet: Int?, dragged: Int?
+    private var saving = false, restPending = false
+    private static let breathKey = "restingBreath"
     private var dragOffset = CGPoint.zero
     private var holdRest = DuetHoldRest()
-    private var idleTask: DispatchWorkItem?, idleCycle = 0, duoCycle = 0, soloCycle = [0,0]
+    private var breathTask: DispatchWorkItem?, idleTask: DispatchWorkItem?, idleCycle = 0, duoCycle = 0, soloCycle = [13,13]
     private var latch = DuetVitalsLatch(), condition = DuetVitalsLatch.Condition.neutral
     private var latestShown = DuetVitalsLatch.Condition.neutral, lastReaction = -Double.infinity
     private var floorY: CGFloat { 4 }
@@ -28,7 +31,7 @@ import AppKit
     }
     override func didMove(to view: SKView) {
         super.didMove(to:view)
-        view.allowsTransparency = true; backgroundColor = .clear
+        view.wantsLayer = true; view.allowsTransparency = true; backgroundColor = .clear
         if !ready {
             ready = true
             scaleMode = .resizeFill
@@ -48,6 +51,7 @@ import AppKit
         paint(0); notifyRects(); if visible { wake() } else { view.isPaused = true }
     }
     override func willMove(from view: SKView) {
+        cancelBreath(in: view)
         idleTask?.cancel(); idleTask = nil; prevTime = nil; super.willMove(from:view)
     }
     private func installBounds() {
@@ -60,16 +64,24 @@ import AppKit
         for n in actors { n.position = bounded(n.position) }
         notifyRects()
     }
+    private func refreshPacing() {
+        guard let v = view else { return }
+        let moving = freePet != nil || goals.enumerated().contains { i, x in
+            x.map { abs($0 - actors[i].position.x) > 2 } ?? false
+        } || beats.indices.contains(beatIndex) && (beats[beatIndex].orange.hop > 0 || beats[beatIndex].cat.hop > 0)
+        let wanted = DuetPacing.fps(reduced: reduced, dragging: dragged != nil, moving: moving, saving: saving)
+        if v.preferredFramesPerSecond != wanted { v.preferredFramesPerSecond = wanted }
+    }
     private func wake() {
+        restPending = false
+        cancelBreath(in: view)
         idleTask?.cancel(); idleTask = nil; settle = 0
         guard visible, let v = view else { return }
-        let wanted = DuetPacing.fps(reduced:reduced,dragging:dragged != nil)
-        if v.preferredFramesPerSecond != wanted { v.preferredFramesPerSecond = wanted }
+        refreshPacing()
         if v.isPaused { prevTime = nil }
         v.isPaused = false
     }
     private func rest() {
-        guard let v = view else { return }
         let pair = DuetSpace.settled(Double(actors[0].position.x), Double(actors[1].position.x), width:Double(size.width))
         for i in 0..<2 {
             actors[i].physicsBody?.velocity = .zero
@@ -79,12 +91,34 @@ import AppKit
         }
         paint(0); notifyRects()
         prevTime = nil; idleTask?.cancel(); idleTask = nil
-        // Set pause after SpriteKit has presented the final pose in this frame.
+        // Present the rest pose for one frame before suspending SpriteKit.
+        restPending = true
+    }
+    private func startRest() {
+        restPending = false
+        guard let v = view else { return }
         v.isPaused = true
-        guard visible, !reduced else { return }
+        guard visible, !reduced, !saving else { return }
+        breathe()
         idleCycle = (idleCycle + 1) % 120
         let task = DispatchWorkItem { [weak self] in self?.ambient() }
         idleTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + Double(12 + idleCycle % 9),execute:task)
+    }
+    private func breathe() {
+        guard visible, !reduced, !saving, let v = view, v.isPaused else { return }
+        // Two seconds of gentle movement, three seconds at rest. No permanent compositor
+        // animation; SpriteKit stays paused throughout both parts of the cycle.
+        let breath = CABasicAnimation(keyPath:"transform.translation.y")
+        breath.fromValue = 0; breath.toValue = 1; breath.duration = 1
+        breath.timingFunction = CAMediaTimingFunction(name:.easeInEaseOut)
+        breath.autoreverses = true
+        v.layer?.add(breath, forKey:Self.breathKey)
+        let task = DispatchWorkItem { [weak self] in self?.breathe() }
+        breathTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + 5,execute:task)
+    }
+    private func cancelBreath(in view: SKView?) {
+        breathTask?.cancel(); breathTask = nil
+        view?.layer?.removeAnimation(forKey:Self.breathKey)
     }
     private var restingPoses: [String] {
         switch condition {
@@ -96,18 +130,25 @@ import AppKit
     }
     private func ambient() {
         guard visible, !reduced, dragged == nil else { return }
-        // Most idle wakes are just a single blink; no permanent animation/display link.
+        // Mix short facial beats and an occasional walk with the quiet resting motion.
         if idleCycle % 4 == 0 { triggerDuo() }
-        else { triggerSolo(pet:idleCycle % 2,index:idleCycle % 3 == 0 ? 19 : 1) }
+        else { triggerSolo(pet:idleCycle % 2,index:[1,20,21,27,29,38,2,36][(idleCycle / 2) % 8]) }
     }
     func setVisible(_ enabled: Bool) {
+        guard visible != enabled else { return }
         visible = enabled
         if enabled { wake() }
         else {
+            cancelBreath(in: view); restPending = false
             idleTask?.cancel(); idleTask = nil; view?.isPaused = true; prevTime = nil
             if let i = dragged { actors[i].physicsBody?.isDynamic = true }; dragged = nil
-            beats.removeAll(); goals = [nil,nil]; freePet = nil
+            beats.removeAll(); goals = [nil,nil]; freePet = nil; poses = restingPoses
         }
+    }
+    func setEnergySaving(_ enabled: Bool) {
+        guard saving != enabled else { return }
+        saving = enabled
+        if ready { wake() }
     }
     func setReducedMotion(_ enabled: Bool) {
         guard reduced != enabled else { return }; reduced = enabled
@@ -126,9 +167,8 @@ import AppKit
     }
     func triggerSolo(pet: Int) {
         guard (0..<2).contains(pet) else { return }
-        let sequence = [13,9,4,11,14,18,6,8,12,19,2,15,3,10,1,5,7,16,17,0]
-        let i = soloCycle[pet]; soloCycle[pet] = (i + 1) % sequence.count
-        triggerSolo(pet:pet,index:sequence[i])
+        let i = soloCycle[pet]; soloCycle[pet] = DuetScore.nextSolo(i)
+        triggerSolo(pet:pet,index:i)
     }
     func triggerSolo(pet: Int,index: Int) {
         guard (0..<2).contains(pet), Self.soloNames.indices.contains(index), ready else { return }
@@ -136,8 +176,8 @@ import AppKit
         let direction = fractions[pet] < 0.50 ? 1.0 : -1.0
         var cues = (0..<2).map { PetCue(restingPoses[$0],fractions[$0]) }
         let pose = Self.soloNames[index]
-        cues[pet] = PetCue(pose, min(1,max(0,fractions[pet] + (pose == "run" ? 0.21 : pose == "walk" ? 0.13 : 0) * direction)),
-                           pose == "jump" ? 230 : pose == "celebrate" ? 155 : 0)
+        cues[pet] = PetCue(pose, min(1,max(0,fractions[pet] + DuetPacing.walk(pose) * direction)),
+                           pose == "jump" || pose == "pounce" ? 230 : pose == "celebrate" || pose == "prance" ? 155 : 0)
         play([DuetBeat(pose == "blink" ? 0.45 : 1.50,cues[0],cues[1])])
     }
     private func play(_ score: [DuetBeat]) {
@@ -146,16 +186,15 @@ import AppKit
         wake(); enter(beats[0])
     }
     private func enter(_ beat: DuetBeat) {
-        animationTime = 0
         let cues = [beat.orange,beat.cat]
         for i in 0..<2 {
-            poses[i] = cues[i].pose
+            if poses[i] != cues[i].pose { animationTime[i] = 0; poses[i] = cues[i].pose }
             goals[i] = reduced ? nil : px(cues[i].x)
             if !reduced, cues[i].hop > 0, let body = actors[i].physicsBody {
                 body.velocity = CGVector(dx:body.velocity.dx,dy:CGFloat(cues[i].hop))
             }
         }
-        paint(0)
+        refreshPacing(); paint()
     }
     func updateVitals(cpuPercent: Double?, memoryPercent: Double?, batteryPercent: Double?) {
         let next = latch.sample(cpu:cpuPercent,memory:memoryPercent,battery:batteryPercent)
@@ -166,9 +205,6 @@ import AppKit
               ProcessInfo.processInfo.systemUptime - lastReaction >= 45 else { return }
         latestShown = next; lastReaction = ProcessInfo.processInfo.systemUptime
         triggerDuo(index:next == .unplugSoon ? 14 : next == .crowded ? 12 : 11)
-    }
-    func hitTestPet(at point: CGPoint) -> Int? {
-        for i in [1,0] where rect(i)?.contains(point) == true { return i }; return nil
     }
     func currentHitRegions() -> (CGRect?, CGRect?) { (rect(0),rect(1)) }
     private func rect(_ i: Int) -> CGRect? {
@@ -187,13 +223,13 @@ import AppKit
         dragOffset = CGPoint(x:n.position.x-p.x,y:n.position.y-p.y)
         beats.removeAll(); goals = [nil,nil]; freePet = nil; dragged = pet
         n.physicsBody?.velocity = .zero; n.physicsBody?.isDynamic = false; poses = restingPoses
-        poses[pet] = "curious"; wake(); paint(0)
+        animationTime = [0,0]; poses[pet] = "curious"; wake(); paint(0)
     }
     func moveDrag(to p: CGPoint) {
         guard let i = dragged else { return }
         let next = bounded(CGPoint(x:p.x+dragOffset.x,y:p.y+dragOffset.y))
         guard next != actors[i].position else { return }
-        holdRest.reset(); wake()
+        holdRest.reset(); if view?.isPaused == true { wake() }
         actors[i].position = next
         notifyRects()
     }
@@ -203,18 +239,18 @@ import AppKit
         if reduced { n.position = CGPoint(x:n.position.x,y:restY); n.physicsBody?.velocity = .zero }
         else { n.physicsBody?.velocity = CGVector(dx:min(260,max(-260,velocity.dx)),dy:min(280,max(-280,velocity.dy))) }
         poses[i] = (!reduced && n.position.y > restY+3) ? "jump" : "land"; freePet = i
-        wake(); paint(0)
+        animationTime[i] = 0; wake(); paint(0)
     }
     override func update(_ currentTime: TimeInterval) {
-        guard ready, visible else { return }
+        guard ready, visible, !restPending else { return }
         let dt = DuetPacing.step(currentTime-(prevTime ?? currentTime),reduced:reduced); prevTime = currentTime
-        animationTime += dt
+        for i in 0..<2 { animationTime[i] += dt }
         if !beats.isEmpty {
             elapsed += dt
             if elapsed >= beats[beatIndex].seconds {
                 elapsed -= beats[beatIndex].seconds; beatIndex += 1
                 if beatIndex < beats.count { enter(beats[beatIndex]) }
-                else { beats.removeAll(keepingCapacity:true); goals = [nil,nil]; poses = restingPoses; settle = 0 }
+                else { beats.removeAll(keepingCapacity:true); goals = [nil,nil]; poses = restingPoses; settle = 0; refreshPacing() }
             }
         }
         if dragged == nil {
@@ -222,15 +258,22 @@ import AppKit
                 guard let body = actors[i].physicsBody else { continue }
                 if let target = goals[i] {
                     let delta = target - actors[i].position.x
-                    body.velocity = CGVector(dx:max(-135,min(135,delta*8.5)),dy:body.velocity.dy)
+                    if abs(delta) <= 0.35 && abs(body.velocity.dx) <= 4 {
+                        goals[i] = nil
+                        body.velocity = CGVector(dx:0,dy:body.velocity.dy)
+                        refreshPacing()
+                        continue
+                    }
+                    body.velocity = CGVector(dx:DuetPacing.horizontal(body.velocity.dx,distance:delta,dt:dt),dy:body.velocity.dy)
                 } else if freePet != i { body.velocity = CGVector(dx:0,dy:body.velocity.dy) }
             }
         }
         if beats.isEmpty { settle += dt }
-        paint(reduced ? 0 : Int(animationTime * 8) % 4)
+        paint()
     }
     override func didFinishUpdate() {
         guard ready, visible else { return }
+        if restPending { startRest(); return }
         var onFloor = true
         for i in 0..<2 {
             let n = actors[i], p = bounded(n.position)
@@ -242,7 +285,7 @@ import AppKit
             }
             drawings[i].position = CGPoint(x:p.x.rounded()-p.x,y:p.y.rounded()-p.y)
             if p.y > restY + 1.25 { onFloor = false }
-            if freePet == i && p.y <= restY + 1.25 && poses[i] == "jump" { poses[i] = "land"; animationTime = 0 }
+            if freePet == i && p.y <= restY + 1.25 && poses[i] == "jump" { poses[i] = "land"; animationTime[i] = 0 }
         }
         notifyRects()
         // The upper bound also prevents an unlucky stacked collision running indefinitely.
@@ -251,15 +294,15 @@ import AppKit
             if holdRest.stationary(other.position, at:settle, speed:hypot(velocity.dx,velocity.dy)) {
                 view?.isPaused = true; prevTime = nil
             }
-        } else if beats.isEmpty && dragged == nil && ((onFloor && settle >= 0.36) || settle > 1.8) {
+        } else if beats.isEmpty && ((onFloor && settle >= 0.36) || settle > 1.8) {
             freePet = nil; rest()
         }
     }
-    private func paint(_ frame: Int) {
+    private func paint(_ fixedFrame: Int? = nil) {
         for i in 0..<2 {
+            let frame = fixedFrame ?? (reduced ? 0 : Int(animationTime[i] * 8) & 3)
             guard poses[i] != rendered[i] || frame != lastFrame[i] else { continue }
             drawings[i].texture = PetSpriteArt.texture(character:i == 0 ? "orange" : "cat",pose:poses[i],frame:frame,reducedMotion:reduced)
-            drawings[i].texture?.filteringMode = .nearest
             rendered[i] = poses[i]; lastFrame[i] = frame
         }
     }

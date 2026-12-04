@@ -41,7 +41,7 @@ import SpriteKit
 /// A click-through render surface and two moving pet-sized input panels. No keyboard,
 /// screen recording, accessibility or global mouse monitors are installed.
 @MainActor final class DesktopStage {
-    static let size = NSSize(width: 230, height: 118)
+    static let size = NSSize(width: 308, height: 132)
     let scene = DuetScene(size: DesktopStage.size)
     private let view = SKView(frame: NSRect(origin: .zero, size: DesktopStage.size))
     private let canvas = SurfacePanel(size: DesktopStage.size, passThrough: true)
@@ -50,8 +50,6 @@ import SpriteKit
     private(set) var visible = false
     var onClick: ((Int) -> Void)?
     var onMove: (() -> Void)?
-    var menus: (() -> NSMenu)?
-    var onVisibility: ((Bool) -> Void)?
     private struct Gesture {
         let pet: Int
         let start: NSPoint
@@ -66,7 +64,6 @@ import SpriteKit
 
     init() {
         canvas.contentView = view
-        view.allowsTransparency = true
         view.ignoresSiblingOrder = true
         view.autoresizingMask = [.width, .height]
         for (index, panel) in inputPanels.enumerated() {
@@ -83,13 +80,14 @@ import SpriteKit
             panel.contentView = hit
         }
         scene.onHitRegionsChanged = { [weak self] first, second in self?.update(first, second) }
+        scene.setVisible(false)
         view.presentScene(scene)
         centerOnPreferredDisplay()
     }
 
-    func installContextMenus() {
+    func installContextMenus(_ makeMenu: () -> NSMenu) {
         // Independent menu instances: AppKit permits only one owning view per NSMenu.
-        for panel in inputPanels { panel.contentView?.menu = menus?() }
+        for panel in inputPanels { panel.contentView?.menu = makeMenu() }
     }
     func show() {
         guard !visible else { return }
@@ -98,7 +96,6 @@ import SpriteKit
         canvas.orderFrontRegardless()
         scene.setVisible(true)
         syncHitPanels()
-        onVisibility?(true)
     }
     func hide() {
         guard visible else { return }
@@ -108,7 +105,6 @@ import SpriteKit
         scene.setVisible(false)
         for panel in inputPanels { panel.orderOut(nil) }
         canvas.orderOut(nil)
-        onVisibility?(false)
     }
     func syncHitPanels() {
         let (a, b) = scene.currentHitRegions()
@@ -116,22 +112,17 @@ import SpriteKit
     }
     private func update(_ a: CGRect?, _ b: CGRect?) {
         guard visible else { return }
-        for (i, rect) in [a, b].enumerated() {
-            let panel = inputPanels[i]
-            guard let rect, !rect.isNull, !rect.isEmpty,
-                  rect.minX.isFinite, rect.minY.isFinite, rect.maxX.isFinite, rect.maxY.isFinite else {
-                if panel.isVisible { panel.orderOut(nil) }
-                continue
-            }
-            let p = scene.convertPoint(toView: NSPoint(x: rect.minX, y: rect.minY))
-            let q = scene.convertPoint(toView: NSPoint(x: rect.maxX, y: rect.maxY))
-            let local = NSRect(x: min(p.x, q.x), y: min(p.y, q.y), width: abs(q.x-p.x), height: abs(q.y-p.y))
-            let clipped = local.intersection(view.bounds)
-            guard !clipped.isEmpty else { if panel.isVisible { panel.orderOut(nil) }; continue }
-            let screen = canvas.convertToScreen(view.convert(clipped, to: nil)).integral
-            if panel.frame != screen { panel.setFrame(screen, display: false) }
-            if !panel.isVisible { panel.orderFrontRegardless() }
+        let canvasFrame = canvas.frame
+        place(inputPanels[0], DesktopPlacement.inputFrame(a, canvas: canvasFrame))
+        place(inputPanels[1], DesktopPlacement.inputFrame(b, canvas: canvasFrame))
+    }
+    private func place(_ panel: NSPanel, _ frame: CGRect?) {
+        guard let frame else {
+            if panel.isVisible { panel.orderOut(nil) }
+            return
         }
+        if panel.frame != frame { panel.setFrame(frame, display: false) }
+        if !panel.isVisible { panel.orderFrontRegardless() }
     }
     func anchor(for pet: Int) -> NSRect {
         let p = inputPanels[pet == 1 ? 1 : 0]

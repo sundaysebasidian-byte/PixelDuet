@@ -8,7 +8,7 @@ enum PetSpriteArt {
     static let poseIDs = PetSpritePixels.poses
     private static let indices = Dictionary(uniqueKeysWithValues: poseIDs.enumerated().map { ($1, $0) })
     // Public reduced-motion contract: a single expressive representative frame, phase independent.
-    private static let stillFrames = [0,2,1,1,2,1,0,0,2,0,0,0,1,1,2,1,1,0,1,1]
+    private static let stillFrames = [0,2,1,1,2,1,0,0,2,0,0,0,1,1,2,1,1,0,1,1,2,0,2,1,2,0,2,2,2,2,2,1,1,2,1,2,0,2,2,2]
     private static var cache = [SKTexture?](repeating: nil, count: PetSpritePixels.offsets.count - 1)
 
     static func texture(character: String, pose: String, frame: Int, reducedMotion: Bool = false) -> SKTexture {
@@ -16,7 +16,7 @@ enum PetSpriteArt {
                 frame: frame, reducedMotion: reducedMotion)
     }
 
-    static func texture(pet: Int, action: Int, frame: Int, reducedMotion: Bool = false) -> SKTexture {
+    private static func texture(pet: Int, action: Int, frame: Int, reducedMotion: Bool = false) -> SKTexture {
         let a = poseIDs.indices.contains(action) ? action : 0
         let f = reducedMotion ? stillFrames[a] : frame & 3
         let key = Int(PetSpritePixels.slots[((pet == 1 ? poseIDs.count : 0) + a) * 4 + f])
@@ -46,12 +46,5 @@ enum PetSpriteArt {
         tex.filteringMode = .nearest
         cache[key] = tex
         return tex
-    }
-}
-
-@MainActor
-enum PetArt {
-    static func texture(pet: Int, actionIndex: Int, frame: Int) -> SKTexture {
-        PetSpriteArt.texture(pet: pet, action: actionIndex, frame: frame)
     }
 }
