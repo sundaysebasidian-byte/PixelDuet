@@ -17,7 +17,8 @@ final class VitalSampler {
     init() {
         host = mach_host_self()
         var token: Int32 = -1
-        if notify_register_check(kIOPSNotifyPowerSource, &token) == NOTIFY_STATUS_OK { batteryToken = token }
+        // Includes charge-percentage updates without running a callback or waking the sampler.
+        if notify_register_check(kIOPSNotifyTimeRemaining, &token) == NOTIFY_STATUS_OK { batteryToken = token }
         var bytes: vm_size_t = 0
         pageBytes = host_page_size(host, &bytes) == KERN_SUCCESS ? UInt64(bytes) : 0
     }
@@ -67,8 +68,8 @@ final class VitalSampler {
     }
 
     private func batteryReading(at now: TimeInterval) -> BatteryReading {
-        // No callback or extra wakeups. AC changes invalidate at the next sample; capacity
-        // is refreshed within 12 s even if powerd emits no source-change notification.
+        // Charge/AC changes invalidate at the next sample (2 s with the panel open).
+        // Keep a 12-second cache limit even if powerd emits no notification.
         var changed: Int32 = 0
         if batteryToken >= 0, notify_check(batteryToken, &changed) == NOTIFY_STATUS_OK, changed == 0,
            now - batteryTime < 12, let cachedBattery { return cachedBattery }
