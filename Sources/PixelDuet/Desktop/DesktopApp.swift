@@ -6,6 +6,7 @@ import AppKit
     let presentation = VitalsPresentation()
     private let updates = PixelDuetUpdater()
     private let behaviorDefaults: UserDefaults
+    private let pointerLocation: () -> CGPoint
     private var glass: GlassVitalsWindow?
     private var newestVitals = DisplayVitals()
     private var panelVisible: Bool { glass?.isVisible == true }
@@ -22,8 +23,9 @@ import AppKit
     private var hoverWork: DispatchWorkItem?
     var onSamplerState: ((Bool, Bool) -> Void)?
 
-    init(behaviorDefaults: UserDefaults = .standard) {
+    init(behaviorDefaults: UserDefaults = .standard, pointerLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation }) {
         self.behaviorDefaults = behaviorDefaults
+        self.pointerLocation = pointerLocation
         super.init()
         stage.scene.setBehavior(DuetBehavior.load(from: behaviorDefaults))
     }
@@ -128,7 +130,7 @@ import AppKit
         let delay = hoveredPet == nil ? 0.24 : 0.16
         let task = DispatchWorkItem { [weak self] in
             guard let self, self.stage.visible, !self.panelPinned else { return }
-            if let pet = self.hoveredPet, self.stage.isPointerOverPet(pet) {
+            if let pet = self.hoveredPet, self.stage.isPointerOverPet(pet, at: self.pointerLocation()) {
                 self.activePet = pet
                 self.showPanel(pinned: false)
             } else if !self.hoveringVitals {

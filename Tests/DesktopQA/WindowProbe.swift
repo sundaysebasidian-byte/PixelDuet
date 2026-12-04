@@ -86,7 +86,8 @@ import Combine
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let originalWindows = Set(app.windows.map(\.windowNumber))
-        let desktop = DesktopApp()
+        var pointer = CGPoint(x: -9_999, y: -9_999)
+        let desktop = DesktopApp(pointerLocation: { pointer })
         let ready = Notification(name: NSApplication.didFinishLaunchingNotification, object: app)
         desktop.applicationDidFinishLaunching(ready)
         defer { desktop.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification, object: app)) }
@@ -149,13 +150,16 @@ import Combine
         precondition(!own.contains { $0.windowNumber == NSWindow.windowNumber(at: fallThrough, belowWindowWithWindowNumber: 0) })
 
         let first = pane(0)
+        pointer = center(0)
         first.contentView?.mouseEntered(with: tracking(.mouseEntered, first))
         advance(0.24)
         guard let glass = card() else { fatalError("hover must show vitals") }
+        pointer = CGPoint(x: glass.frame.midX, y: glass.frame.midY)
         first.contentView?.mouseExited(with: tracking(.mouseExited, first))
         glass.mouseEntered(with: tracking(.mouseEntered, glass))
         advance(0.32)
         precondition(card() === glass)
+        pointer = CGPoint(x: -9_999, y: -9_999)
         glass.mouseExited(with: tracking(.mouseExited, glass))
         advance(0.32)
         precondition(card() == nil)

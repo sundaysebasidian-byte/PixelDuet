@@ -155,9 +155,9 @@ import SpriteKit
         }
     }
 
-    func isPointerOverPet(_ pet: Int) -> Bool {
+    func isPointerOverPet(_ pet: Int, at location: CGPoint = NSEvent.mouseLocation) -> Bool {
         let panel = inputPanels[pet]
-        return visible && panel.isVisible && panel.frame.contains(NSEvent.mouseLocation)
+        return visible && panel.isVisible && panel.frame.contains(location)
     }
 
     func syncHitPanels() {
