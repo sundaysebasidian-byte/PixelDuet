@@ -42,7 +42,7 @@ import Combine
         let catCamera = wardrobe[1][3]
         precondition(NSApp.sendAction(catCamera.action!, to: catCamera.target, from: catCamera))
         precondition(sprites[1].texture === PetSpriteArt.texture(character:"cat",pose:"idle",frame:0,outfit:.field))
-        precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.outfits == [.record, .field])
+        precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.outfits == [PetOutfit.allCases.last!, .field])
         isolated.set("not-yet-known", forKey:"PixelDuet.outfit.orange")
         precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.outfits == [.original, .field])
         // Independently persist every new pairing and verify the native checkmarks.
