@@ -124,7 +124,7 @@ struct PixelDuetRelease: Equatable {
     private var requestTask: Task<Void, Never>?
     private var backgroundTask: Task<Void, Never>?
     #if PIXEL_SIGNED_UPDATES && canImport(Sparkle)
-    private let trust = PixelUpdateTrust.production()
+    private let trust = PixelUpdateTrust.operating()
     private var staged: PixelUpdateTrust.Staged?
     private var installer: PixelSparkleInstall?
     private var updateNotice: NSPanel?

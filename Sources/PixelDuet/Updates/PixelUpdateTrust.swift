@@ -4,6 +4,7 @@ import Foundation
 
 struct PixelUpdateTrust {
     static let feedURL = URL(string: "https://raw.githubusercontent.com/sundaysebasidian-byte/PixelDuet/trunk/updates/appcast.xml")!
+    static let localFeedURL = URL(string: "https://raw.githubusercontent.com/sundaysebasidian-byte/PixelDuet/trunk/updates/local-appcast.xml")!
     static let maxFeedBytes = 128 * 1024
     static let maxArchiveBytes = 16 * 1024 * 1024
     static let bundleID = "com.sebasidian.pixelduet"
@@ -13,11 +14,28 @@ struct PixelUpdateTrust {
     let key: Curve25519.Signing.PublicKey
     let build: Int
     let version: PixelDuetVersion
-    let team: String
+    enum Channel {
+        case developerID(team: String), local
+        var feed: URL {
+            switch self {
+            case .developerID: return PixelUpdateTrust.feedURL
+            case .local: return PixelUpdateTrust.localFeedURL
+            }
+        }
+        func archiveURL(version: String) -> String {
+            let name: String
+            switch self {
+            case .developerID: name = "Pixel-Duet-macOS.zip"
+            case .local: name = "Pixel-Duet-local-macOS.zip"
+            }
+            return "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/v\(version)/\(name)"
+        }
+    }
+
+    let channel: Channel
 
     init?(info: [String: Any]?) {
         guard let info, info["CFBundleIdentifier"] as? String == Self.bundleID,
-              info["SUFeedURL"] as? String == Self.feedURL.absoluteString,
               info["SURequireSignedFeed"] as? Bool == true,
               info["SUVerifyUpdateBeforeExtraction"] as? Bool == true,
               info["SUSignedFeedFailureExpirationInterval"] as? Int == 0,
@@ -29,14 +47,23 @@ struct PixelUpdateTrust {
               let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey),
               let buildString = info["CFBundleVersion"] as? String, let build = Self.positiveInt(buildString),
               let versionString = info["CFBundleShortVersionString"] as? String,
-              let version = PixelDuetVersion(versionString),
-              let team = info["PixelUpdateTeamIdentifier"] as? String,
-              team.utf8.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) })
+              let version = PixelDuetVersion(versionString)
         else { return nil }
         self.key = key
         self.build = build
         self.version = version
-        self.team = team
+        if info["PixelUpdateLocalChannel"] as? Bool == true {
+            guard info["PixelUpdateTeamIdentifier"] == nil else { return nil }
+            channel = .local
+        } else {
+            guard info["PixelUpdateLocalChannel"] == nil,
+                  let team = info["PixelUpdateTeamIdentifier"] as? String,
+                  team.utf8.count == 10,
+                  team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) })
+            else { return nil }
+            channel = .developerID(team: team)
+        }
+        guard info["SUFeedURL"] as? String == channel.feed.absoluteString else { return nil }
     }
 
     fileprivate static func positiveInt(_ text: String) -> Int? {
@@ -85,7 +112,7 @@ struct PixelUpdateTrust {
               enclosure["sparkle:installationType"] == "application",
               let sizeString = enclosure["length"], let size = Self.positiveInt(sizeString), size <= Self.maxArchiveBytes,
               let sigString = enclosure["sparkle:edSignature"], let signature = Data(base64Encoded: sigString), signature.count == 64,
-              let urlString = enclosure["url"], urlString == "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/v\(reader.version)/Pixel-Duet-macOS.zip",
+              let urlString = enclosure["url"], urlString == channel.archiveURL(version: reader.version),
               let url = URL(string: urlString)
         else { throw Failure.feed }
         guard build > self.build, version > self.version else { return nil }
@@ -149,7 +176,7 @@ struct PixelUpdateTrust {
             else { completionHandler(nil); return }
             completionHandler(request)
         }
-        static func download(_ url: URL, asset: Bool, limit: Int) async throws -> Data {
+        static func download(_ url: URL, asset: Bool, limit: Int, absentIsCurrent: Bool = false) async throws -> Data? {
             let config = URLSessionConfiguration.ephemeral
             config.httpShouldSetCookies = false
             config.httpCookieStorage = nil
@@ -161,9 +188,9 @@ struct PixelUpdateTrust {
             request.setValue("PixelDuet", forHTTPHeaderField: "User-Agent")
             request.networkServiceType = .background
             let (bytes, response) = try await session.bytes(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  http.expectedContentLength <= limit
-            else { throw Failure.transport }
+            guard let http = response as? HTTPURLResponse else { throw Failure.transport }
+            if absentIsCurrent && http.statusCode == 404 && http.url == url { return nil }
+            guard http.statusCode == 200, http.expectedContentLength <= limit else { throw Failure.transport }
             var data = Data()
             if http.expectedContentLength > 0 { data.reserveCapacity(Int(http.expectedContentLength)) }
             for try await byte in bytes {
@@ -175,9 +202,16 @@ struct PixelUpdateTrust {
     }
 
     func prefetch() async throws -> Staged? {
-        let feed = try await Transport.download(Self.feedURL, asset: false, limit: Self.maxFeedBytes)
-        guard let release = try release(in: feed) else { return nil }
-        let archive = try await Transport.download(release.url, asset: true, limit: release.length)
+        let optionalFeed: Bool
+        switch channel {
+        case .developerID: optionalFeed = false
+        case .local: optionalFeed = true
+        }
+        guard let feed = try await Transport.download(channel.feed, asset: false, limit: Self.maxFeedBytes,
+                                                       absentIsCurrent: optionalFeed),
+              let release = try release(in: feed) else { return nil }
+        guard let archive = try await Transport.download(release.url, asset: true, limit: release.length)
+        else { throw Failure.transport }
         return try stage(feed: feed, release: release, archive: archive)
     }
 }

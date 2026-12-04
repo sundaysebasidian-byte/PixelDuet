@@ -26,29 +26,43 @@ case "${1:-}" in
   preflight)
     [[ -z "$(git status --porcelain --untracked-files=normal)" ]] || { echo "Build the signed update on a clean committed checkout." >&2; exit 1; }
     preflight ;;
-  embed)
-    preflight
+  embed|embed-local)
     app="$2"; swift="$3"
+    if [[ "$1" == embed ]]; then
+      preflight
+      flags=(--force --sign "$PIXEL_DEVELOPER_ID" --options runtime --timestamp)
+      mode=production
+    else
+      [[ "${PIXEL_LOCAL_UPDATES:-0}" == 1 && "${PIXEL_SIGNED_UPDATES:-0}" != 1 ]] || exit 1
+      public="$4"
+      python3 Packaging/Updates/local-key.py "$public" >/dev/null
+      flags=(--force --sign -)
+      mode=local
+    fi
     [[ "$(git -C "$swift/checkouts/Sparkle" rev-parse HEAD)" == "$sparkle_rev" ]]
     src="$swift/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
     fw="$app/Contents/Frameworks/Sparkle.framework"
     mkdir -p "$app/Contents/Frameworks" "$app/Contents/Resources/Licenses"
     ditto "$src" "$fw"
     for helper in Autoupdate Updater.app XPCServices/Downloader.xpc XPCServices/Installer.xpc; do
-      codesign --force --sign "$PIXEL_DEVELOPER_ID" --options runtime --timestamp --preserve-metadata=entitlements "$fw/Versions/Current/$helper"
+      codesign "${flags[@]}" --preserve-metadata=entitlements "$fw/Versions/Current/$helper"
     done
-    codesign --force --sign "$PIXEL_DEVELOPER_ID" --options runtime --timestamp "$fw"
+    codesign "${flags[@]}" "$fw"
     codesign --verify --strict --deep "$fw"
     cp "$swift/checkouts/Sparkle/LICENSE" "$app/Contents/Resources/Licenses/Sparkle.txt"
-    python3 - "$public" "$app/Contents/Info.plist" "$PIXEL_UPDATE_TEAM" <<'PY'
+    python3 - "$public" "$app/Contents/Info.plist" "$mode" "${PIXEL_UPDATE_TEAM:-}" <<'PY'
 import plistlib, sys
 from pathlib import Path
 p = Path(sys.argv[2])
 info = plistlib.loads(p.read_bytes())
+mode = sys.argv[3]
+feed = "https://raw.githubusercontent.com/sundaysebasidian-byte/PixelDuet/trunk/updates/"
+if mode == "local":
+    info.update(SUFeedURL=feed + "local-appcast.xml", PixelUpdateLocalChannel=True)
+else:
+    info.update(SUFeedURL=feed + "appcast.xml", PixelUpdateTeamIdentifier=sys.argv[4])
 info.update(
-    SUFeedURL="https://raw.githubusercontent.com/sundaysebasidian-byte/PixelDuet/trunk/updates/appcast.xml",
     SUPublicEDKey=Path(sys.argv[1]).read_text().strip(),
-    PixelUpdateTeamIdentifier=sys.argv[3],
     SUVerifyUpdateBeforeExtraction=True, SURequireSignedFeed=True,
     SUSignedFeedFailureExpirationInterval=0, SUAllowsAutomaticUpdates=False,
     SUAutomaticallyUpdate=False, SUEnableAutomaticChecks=False, SUEnableSystemProfiling=False,

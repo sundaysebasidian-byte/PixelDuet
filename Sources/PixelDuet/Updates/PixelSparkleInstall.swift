@@ -6,11 +6,43 @@ import Security
 import Sparkle
 
 extension PixelUpdateTrust {
+    static func operating(bundle: Bundle = .main) -> Self? {
+        #if PIXEL_LOCAL_UPDATE_CHANNEL
+        return local(bundle: bundle)
+        #else
+        return production(bundle: bundle)
+        #endif
+    }
+
     static func production(bundle: Bundle = .main) -> Self? {
-        guard let trust = Self(info: bundle.infoDictionary), verifiesDeveloperID(at: bundle.bundleURL, team: trust.team)
+        guard let trust = Self(info: bundle.infoDictionary),
+              case .developerID(let team) = trust.channel,
+              verifiesDeveloperID(at: bundle.bundleURL, team: team)
         else { return nil }
         return trust
     }
+
+    #if PIXEL_LOCAL_UPDATE_CHANNEL
+    private static func local(bundle: Bundle) -> Self? {
+        guard let trust = Self(info: bundle.infoDictionary), case .local = trust.channel,
+              trust.key.rawRepresentation == Data(base64Encoded: PixelLocalEnrollment.publicKey)
+        else { return nil }
+        var requirement: SecRequirement?
+        var code: SecStaticCode?
+        var info: CFDictionary?
+        let rule = "identifier \"\(bundleID)\""
+        guard SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+              SecStaticCodeCreateWithPath(bundle.bundleURL as CFURL, [], &code) == errSecSuccess,
+              let code, let requirement,
+              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess,
+              SecCodeCopySigningInformation(code, [], &info) == errSecSuccess,
+              let details = info as? [String: Any],
+              let flags = details[kSecCodeInfoFlags as String] as? NSNumber,
+              flags.uint32Value & UInt32(0x0002 /* CS_ADHOC in Security/CSCommon.h */) != 0
+        else { return nil }
+        return trust
+    }
+    #endif
 
     private static func verifiesDeveloperID(at url: URL, team: String) -> Bool {
         var requirement: SecRequirement?
