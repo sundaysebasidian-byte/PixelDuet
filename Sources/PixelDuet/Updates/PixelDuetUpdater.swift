@@ -1,0 +1,235 @@
+#if os(macOS)
+import AppKit
+
+struct PixelDuetVersion: Comparable {
+    private let core: [Substring]
+    private let prerelease: [Substring]
+    let display: String
+
+    private static let pattern = #/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/#
+    init?(_ value: String) {
+        // A tag is used as a single path segment. Only ASCII SemVer characters are valid.
+        guard value.utf8.count <= 128, let match = value.wholeMatch(of: Self.pattern) else { return nil }
+        let identifiers = match.4?.split(separator: ".") ?? []
+        guard !identifiers.contains(where: { $0.count > 1 && $0.first == "0" && Self.numeric($0) })
+        else { return nil }
+        core = [match.1, match.2, match.3]
+        prerelease = identifiers
+        display = value
+    }
+
+    private static func numeric(_ value: Substring) -> Bool { value.utf8.allSatisfy { 48...57 ~= $0 } }
+    private static func numericLess(_ lhs: Substring, _ rhs: Substring) -> Bool {
+        lhs.utf8.count == rhs.utf8.count ? lhs < rhs : lhs.utf8.count < rhs.utf8.count
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.core == rhs.core && lhs.prerelease == rhs.prerelease
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        for (a, b) in zip(lhs.core, rhs.core) where a != b { return numericLess(a, b) }
+        if lhs.prerelease.isEmpty != rhs.prerelease.isEmpty { return !lhs.prerelease.isEmpty }
+        for (a, b) in zip(lhs.prerelease, rhs.prerelease) where a != b {
+            let an = numeric(a), bn = numeric(b)
+            if an != bn { return an }
+            return an ? numericLess(a, b) : a < b
+        }
+        return lhs.prerelease.count < rhs.prerelease.count
+    }
+}
+
+struct PixelDuetRelease: Equatable {
+    let version: PixelDuetVersion
+    // Constructed solely from a validated upstream tag, never from API-provided URLs.
+    let page: URL
+
+    private struct Entry: Decodable {
+        struct Asset: Decodable {
+            let name: String
+            let state: String
+        }
+
+        let tag_name: String
+        let draft: Bool
+        let assets: [Asset]
+
+        var eligible: PixelDuetRelease? {
+            guard !draft, tag_name.first == "v",
+                  let version = PixelDuetVersion(String(tag_name.dropFirst())),
+                  assets.contains(where: { $0.name == "Pixel-Duet-macOS.zip" && $0.state == "uploaded" })
+            else { return nil }
+            let base = URL(string: "https://github.com/sundaysebasidian-byte/PixelDuet/releases/tag")!
+            return PixelDuetRelease(version: version, page: base.appendingPathComponent(tag_name))
+        }
+    }
+
+    static let endpoint = URL(string: "https://api.github.com/repos/sundaysebasidian-byte/PixelDuet/releases?per_page=12")!
+    static var request: URLRequest {
+        var request = URLRequest(url: endpoint, timeoutInterval: 10)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        request.setValue("PixelDuet", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    static func newest(in data: Data, after installed: PixelDuetVersion) throws -> Self? {
+        let entries = try JSONDecoder().decode([Entry].self, from: data)
+        return entries.compactMap(\.eligible).filter { $0.version > installed }.max { $0.version < $1.version }
+    }
+
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
+    static func fetch(after installed: PixelDuetVersion) async throws -> Self? {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 15
+        let session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == endpoint else {
+            throw URLError(.badServerResponse)
+        }
+        let limit = 1_048_576
+        guard http.expectedContentLength <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
+        return try newest(in: data, after: installed)
+    }
+}
+
+@MainActor final class PixelDuetUpdater: NSObject {
+    private enum Result { case notChecked, checking, current, failed, available(PixelDuetRelease) }
+    private enum MenuTag: Int { case root = 0x504455, check, release, automatic, result }
+    private static let automaticKey = "pixelDuet.automaticUpdateChecks"
+    private static let lastCheckKey = "pixelDuet.lastUpdateCheck"
+    private static let period: TimeInterval = 24 * 60 * 60
+    private let installed = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+        .flatMap(PixelDuetVersion.init)
+    private let defaults = UserDefaults.standard
+    private var automatic = true
+    private var result = Result.notChecked
+    private var requestTask: Task<Void, Never>?
+    private var backgroundTask: Task<Void, Never>?
+
+    override init() {
+        super.init()
+        automatic = defaults.object(forKey: Self.automaticKey) == nil || defaults.bool(forKey: Self.automaticKey)
+    }
+
+    func start() {
+        guard installed != nil, automatic, backgroundTask == nil else { return }
+        backgroundTask = Task { [weak self] in
+            // Delay startup I/O, then wait instead of polling. Persist cadence across relaunches.
+            try? await Task.sleep(for: .seconds(25))
+            while !Task.isCancelled, let delay = self?.backgroundDelay() {
+                if delay <= 0 {
+                    self?.check()
+                    try? await Task.sleep(for: .seconds(Self.period))
+                } else {
+                    try? await Task.sleep(for: .seconds(delay))
+                }
+            }
+        }
+    }
+
+    func stop() {
+        backgroundTask?.cancel()
+        backgroundTask = nil
+        requestTask?.cancel()
+        requestTask = nil
+    }
+
+    private func backgroundDelay(now: Date = .now) -> TimeInterval {
+        guard let last = defaults.object(forKey: Self.lastCheckKey) as? Date, last <= now else { return 0 }
+        return max(0, Self.period - now.timeIntervalSince(last))
+    }
+
+    @objc private func check() {
+        guard let installed, requestTask == nil else { return }
+        defaults.set(Date.now, forKey: Self.lastCheckKey)
+        result = .checking
+        requestTask = Task { [weak self] in
+            let result: Result
+            do {
+                result = try await PixelDuetRelease.fetch(after: installed).map(Result.available) ?? .current
+            } catch {
+                result = .failed
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.result = result
+            self.requestTask = nil
+        }
+    }
+
+    @objc private func toggleAutomatic() {
+        automatic.toggle()
+        defaults.set(automatic, forKey: Self.automaticKey)
+        if automatic { start() }
+        else { backgroundTask?.cancel(); backgroundTask = nil }
+    }
+
+    @objc private func openRelease() {
+        if case .available(let release) = result { NSWorkspace.shared.open(release.page) }
+    }
+
+    func makeMenuItem() -> NSMenuItem {
+        let title = DuetCopy.pick("Updates", "更新")
+        let root = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        root.tag = MenuTag.root.rawValue
+        let menu = NSMenu(title: title)
+        menu.autoenablesItems = false
+
+        func add(_ tag: MenuTag, _ title: String, _ action: Selector?) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.tag = tag.rawValue
+            item.target = self
+            menu.addItem(item)
+        }
+
+        add(.result, "", nil)
+        add(.check, DuetCopy.pick("Check for Updates", "检查更新"), #selector(check))
+        add(.release, DuetCopy.pick("View Release on GitHub…", "在 GitHub 查看新版…"), #selector(openRelease))
+        menu.addItem(.separator())
+        add(.automatic, DuetCopy.pick("Check Automatically", "自动检查"), #selector(toggleAutomatic))
+        root.submenu = menu
+        return root
+    }
+
+    func refreshMenuItem(in menu: NSMenu) {
+        guard let root = menu.item(withTag: MenuTag.root.rawValue), let submenu = root.submenu else { return }
+        let pick = DuetCopy.pick
+        let status = submenu.item(withTag: MenuTag.result.rawValue)
+        status?.isEnabled = false
+        root.title = pick("Updates", "更新")
+        status?.isHidden = false
+        submenu.item(withTag: MenuTag.release.rawValue)?.isHidden = true
+        submenu.item(withTag: MenuTag.check.rawValue)?.isEnabled = installed != nil && requestTask == nil
+        submenu.item(withTag: MenuTag.automatic.rawValue)?.isEnabled = installed != nil
+        submenu.item(withTag: MenuTag.automatic.rawValue)?.state = automatic ? .on : .off
+        switch result {
+        case .notChecked: status?.isHidden = true
+        case .checking: status?.title = pick("Checking…", "正在检查…")
+        case .current: status?.title = pick("No New Version", "没有新版本")
+        case .failed: status?.title = pick("Couldn’t Check. Try Again.", "检查失败，请重试")
+        case .available(let release):
+            let version = release.version.display
+            root.title = pick("Update Available: \(version)", "可更新至 \(version)")
+            status?.isHidden = true
+            submenu.item(withTag: MenuTag.release.rawValue)?.isHidden = false
+        }
+    }
+}
+#endif
