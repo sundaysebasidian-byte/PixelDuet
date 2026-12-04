@@ -78,6 +78,22 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertEqual(DuetPacing.step(-1,reduced:true),0)
         XCTAssertLessThan(DuetPacing.step(15,reduced:true),0.3)
     }
+    func testTenHertzChoreographyDoesNotInheritTheNormalPhysicsClamp() {
+        let deltas = Array(repeating: 0.1, count: 20)
+        XCTAssertEqual(deltas.reduce(0) { $0 + DuetPacing.scoreStep($1) }, 2, accuracy: 0.000001)
+        XCTAssertEqual(deltas.reduce(0) { $0 + DuetPacing.step($1, reduced: false) }, 1.6, accuracy: 0.000001)
+        XCTAssertEqual(DuetPacing.scoreStep(25), 0.25)
+        XCTAssertEqual(DuetPacing.scoreStep(-1), 0)
+    }
+
+    func testReleaseDoesNotTeleportASlidingPetToRest() {
+        XCTAssertFalse(DuetPacing.shouldRest(onFloor: true, horizontalSpeed: 110, elapsed: 0.37))
+        XCTAssertFalse(DuetPacing.shouldRest(onFloor: true, horizontalSpeed: -110, elapsed: 0.37))
+        XCTAssertFalse(DuetPacing.shouldRest(onFloor: false, horizontalSpeed: 0, elapsed: 0.37))
+        XCTAssertTrue(DuetPacing.shouldRest(onFloor: true, horizontalSpeed: -10, elapsed: 0.37))
+        XCTAssertTrue(DuetPacing.shouldRest(onFloor: false, horizontalSpeed: 110, elapsed: 1.8))
+    }
+
     func testHeldStackCanSleepWithoutFreezingASlidingOrFallingPartner() {
         var hold = DuetHoldRest()
         let stacked = CGPoint(x:110,y:72)

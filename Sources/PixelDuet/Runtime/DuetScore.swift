@@ -151,6 +151,14 @@ enum DuetPacing {
         let target = max(-160, min(160, distance * 7))
         return current + (target - current) * CGFloat(-expm1(-dt * 14))
     }
+    static func shouldRest(onFloor: Bool, horizontalSpeed: CGFloat, elapsed: TimeInterval) -> Bool {
+        elapsed >= 1.8 || (onFloor && elapsed >= 0.36 && abs(horizontalSpeed) <= 12)
+    }
+    static func scoreStep(_ delta: TimeInterval) -> TimeInterval {
+        // SpriteKit can dip below the requested FPS. Timing must not slow down
+        // intentionally with the physics integrator. Still discard long stalls.
+        min(0.25, max(0, delta))
+    }
     static func step(_ delta: TimeInterval, reduced: Bool) -> TimeInterval {
         // A 10 fps view advances in 100 ms steps. The normal 80 ms ceiling would
         // stretch a 2 s score to 2.5 s or longer, even on an unloaded computer.

@@ -13,6 +13,7 @@ import AppKit
     private var poses = ["idle","idle"]
     private var rendered = ["",""], lastFrame = [-1,-1], goals = [CGFloat?](repeating:nil,count:2)
     private var lastRects = [CGRect?](repeating:nil,count:2)
+    private var drawingOffsets = [CGPoint](repeating:.zero,count:2)
     private var beats: [DuetBeat] = [], beatIndex = 0, elapsed = 0.0, settle = 0.0
     private var prevTime: TimeInterval?, animationTime = [0.0, 0.0]
     private var reduced = false, visible = true, ready = false, freePet: Int?, dragged: Int?
@@ -76,22 +77,38 @@ import AppKit
         restPending = false
         idleTask?.cancel(); idleTask = nil; settle = 0
         guard visible, let v = view else { return }
+        physicsWorld.speed = 1
         refreshPacing()
         if v.isPaused { prevTime = nil }
         v.isPaused = false
     }
-    private func rest() {
+    private func prepareRest() {
+        physicsWorld.speed = 0
         let pair = DuetSpace.settled(Double(actors[0].position.x), Double(actors[1].position.x), width:Double(size.width))
         for i in 0..<2 {
-            actors[i].physicsBody?.velocity = .zero
-            actors[i].position = CGPoint(x:CGFloat(i == 0 ? pair.0 : pair.1).rounded(),y:restY)
-            drawings[i].position = .zero
-            poses[i] = restingPoses[i]
+            if let body = actors[i].physicsBody {
+                body.velocity = .zero
+                if !body.isDynamic { body.isDynamic = true }
+            }
+            actors[i].position = CGPoint(x: CGFloat(i == 0 ? pair.0 : pair.1).rounded(), y: restY)
+            positionDrawing(i, at: .zero)
         }
+        poses = restingPoses
+    }
+    private func rest() {
+        prepareRest()
         paint(0); notifyRects()
-        prevTime = nil; idleTask?.cancel(); idleTask = nil
-        // Present the rest pose for one frame before suspending SpriteKit.
+        prevTime = nil
+        // Freeze physics for the last drawn frame: the click proxy and sprite
+        // must remain aligned even if the pair ended a beat in a collision.
         restPending = true
+    }
+    private func refreshRestingFace() {
+        guard let v = view, restPending || v.isPaused else { return }
+        poses = restingPoses
+        paint(0)
+        restPending = true
+        v.isPaused = false
     }
     private func startRest() {
         restPending = false
@@ -129,8 +146,8 @@ import AppKit
         else {
             restPending = false
             idleTask?.cancel(); idleTask = nil; view?.isPaused = true; prevTime = nil
-            if let i = dragged { actors[i].physicsBody?.isDynamic = true }; dragged = nil
-            beats.removeAll(); goals = [nil,nil]; freePet = nil; poses = restingPoses
+            dragged = nil; beats.removeAll(keepingCapacity:true); goals = [nil,nil]; freePet = nil
+            if ready { prepareRest() }
         }
     }
     func setBehavior(_ newBehavior: DuetBehavior) {
@@ -155,6 +172,7 @@ import AppKit
         rendered = ["",""]; if ready { paint(0); wake() }
     }
     func triggerDuo() {
+        guard ready, visible, dragged == nil else { return }
         let i = duoCycle; duoCycle = (duoCycle + 7) % DuetScore.all.count; triggerDuo(index:i)
     }
     func triggerDuo(index: Int) {
@@ -162,7 +180,7 @@ import AppKit
         play(DuetScore.all[index].beats)
     }
     func triggerSolo(pet: Int) {
-        guard (0..<2).contains(pet) else { return }
+        guard (0..<2).contains(pet), ready, visible, dragged == nil else { return }
         let i = soloCycle[pet]; soloCycle[pet] = DuetScore.nextSolo(i)
         triggerSolo(pet:pet,index:i)
     }
@@ -170,27 +188,32 @@ import AppKit
         triggerSolo(pet:pet,index:index,duration:nil)
     }
     private func triggerSolo(pet: Int,index: Int,duration: Double?) {
-        guard (0..<2).contains(pet), Self.soloNames.indices.contains(index), ready else { return }
-        let fractions = actors.map { Double(($0.position.x - 32) / max(1,size.width-64)) }
-        let direction = fractions[pet] < 0.50 ? 1.0 : -1.0
-        var cues = (0..<2).map { PetCue(restingPoses[$0],fractions[$0]) }
+        guard (0..<2).contains(pet), Self.soloNames.indices.contains(index), ready, visible, dragged == nil else { return }
+        let span = max(1, size.width - 64)
+        let orangeX = Double((actors[0].position.x - 32) / span)
+        let catX = Double((actors[1].position.x - 32) / span)
+        let origin = pet == 0 ? orangeX : catX
         let pose = Self.soloNames[index]
-        cues[pet] = PetCue(pose, min(1,max(0,fractions[pet] + DuetPacing.walk(pose) * direction)),
-                           pose == "jump" || pose == "pounce" ? 230 : pose == "celebrate" || pose == "prance" ? 155 : 0)
-        play([DuetBeat(duration ?? (pose == "blink" ? 0.45 : 1.50),cues[0],cues[1])])
+        let goal = min(1, max(0, origin + DuetPacing.walk(pose) * (origin < 0.5 ? 1 : -1)))
+        let cue = PetCue(pose, goal, pose == "jump" || pose == "pounce" ? 230 : pose == "celebrate" || pose == "prance" ? 155 : 0)
+        let resting = restingPoses
+        play([DuetBeat(duration ?? (pose == "blink" ? 0.45 : 1.50),
+                      pet == 0 ? cue : PetCue(resting[0], orangeX),
+                      pet == 1 ? cue : PetCue(resting[1], catX))])
     }
     private func play(_ score: [DuetBeat]) {
         guard ready, visible, dragged == nil, !score.isEmpty else { return }
         beats = score; beatIndex = 0; elapsed = 0; freePet = nil
+        animationTime[0] = 0; animationTime[1] = 0
         wake(); enter(beats[0])
     }
-    private func enter(_ beat: DuetBeat) {
-        let cues = [beat.orange,beat.cat]
+    private func enter(_ beat: DuetBeat, phase: TimeInterval = 0) {
         for i in 0..<2 {
-            if poses[i] != cues[i].pose { animationTime[i] = 0; poses[i] = cues[i].pose }
-            goals[i] = reduced ? nil : px(cues[i].x)
-            if !reduced, cues[i].hop > 0, let body = actors[i].physicsBody {
-                body.velocity = CGVector(dx:body.velocity.dx,dy:CGFloat(cues[i].hop))
+            let cue = i == 0 ? beat.orange : beat.cat
+            if poses[i] != cue.pose { animationTime[i] = phase; poses[i] = cue.pose }
+            goals[i] = reduced ? nil : px(cue.x)
+            if !reduced, cue.hop > 0, let body = actors[i].physicsBody {
+                body.velocity = CGVector(dx:body.velocity.dx,dy:CGFloat(cue.hop))
             }
         }
         refreshPacing(); paint()
@@ -205,9 +228,9 @@ import AppKit
         if next != latestShown && time - lastReaction >= 45 {
             latestShown = next; lastReaction = time
             triggerDuo(index:next == .unplugSoon ? 14 : next == .crowded ? 12 : 11)
-        } else if changed && view?.isPaused == true {
+        } else if changed {
             // Quiet and low-power modes keep their expressive face, not an automatic dance.
-            wake()
+            refreshRestingFace()
         }
     }
     func currentHitRegions() -> (CGRect?, CGRect?) { (rect(0),rect(1)) }
@@ -247,13 +270,23 @@ import AppKit
     }
     override func update(_ currentTime: TimeInterval) {
         guard ready, visible, !restPending else { return }
-        let dt = DuetPacing.step(currentTime-(prevTime ?? currentTime),reduced:reduced); prevTime = currentTime
-        for i in 0..<2 { animationTime[i] += dt }
+        let delta = currentTime - (prevTime ?? currentTime)
+        prevTime = currentTime
+        let dt = DuetPacing.step(delta, reduced: reduced)
+        let wall = DuetPacing.scoreStep(delta)
+        if !reduced {
+            animationTime[0] += wall
+            animationTime[1] += wall
+        }
         if !beats.isEmpty {
-            elapsed += dt
-            if elapsed >= beats[beatIndex].seconds {
-                elapsed -= beats[beatIndex].seconds; beatIndex += 1
-                if beatIndex < beats.count { enter(beats[beatIndex]) }
+            let old = beatIndex
+            elapsed += wall
+            while beats.indices.contains(beatIndex), elapsed >= beats[beatIndex].seconds {
+                elapsed -= beats[beatIndex].seconds
+                beatIndex += 1
+            }
+            if beatIndex != old {
+                if beatIndex < beats.count { enter(beats[beatIndex], phase: elapsed) }
                 else { beats.removeAll(keepingCapacity:true); goals = [nil,nil]; poses = restingPoses; settle = 0; refreshPacing() }
             }
         }
@@ -269,10 +302,12 @@ import AppKit
                         continue
                     }
                     body.velocity = CGVector(dx:DuetPacing.horizontal(body.velocity.dx,distance:delta,dt:dt),dy:body.velocity.dy)
-                } else if freePet != i { body.velocity = CGVector(dx:0,dy:body.velocity.dy) }
+                } else if freePet != i && body.velocity.dx != 0 {
+                    body.velocity = CGVector(dx:0,dy:body.velocity.dy)
+                }
             }
         }
-        if beats.isEmpty { settle += dt }
+        if beats.isEmpty { settle += wall }
         paint()
     }
     override func didFinishUpdate() {
@@ -287,7 +322,7 @@ import AppKit
                 }
                 n.position = p
             }
-            drawings[i].position = CGPoint(x:p.x.rounded()-p.x,y:p.y.rounded()-p.y)
+            positionDrawing(i, at: CGPoint(x: p.x.rounded() - p.x, y: p.y.rounded() - p.y))
             if p.y > restY + 1.25 { onFloor = false }
             if freePet == i && p.y <= restY + 1.25 && poses[i] == "jump" { poses[i] = "land"; animationTime[i] = 0 }
         }
@@ -298,9 +333,17 @@ import AppKit
             if holdRest.stationary(other.position, at:settle, speed:hypot(velocity.dx,velocity.dy)) {
                 view?.isPaused = true; prevTime = nil
             }
-        } else if beats.isEmpty && ((onFloor && settle >= 0.36) || settle > 1.8) {
-            freePet = nil; rest()
+        } else if beats.isEmpty {
+            let slidingSpeed = freePet.flatMap { actors[$0].physicsBody?.velocity.dx } ?? 0
+            if DuetPacing.shouldRest(onFloor: onFloor, horizontalSpeed: slidingSpeed, elapsed: settle) {
+                freePet = nil; rest()
+            }
         }
+    }
+    private func positionDrawing(_ pet: Int, at offset: CGPoint) {
+        guard drawingOffsets[pet] != offset else { return }
+        drawingOffsets[pet] = offset
+        drawings[pet].position = offset
     }
     private func paint(_ fixedFrame: Int? = nil) {
         for i in 0..<2 {
