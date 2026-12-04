@@ -1,4 +1,5 @@
 import XCTest
+import IOKit.ps
 @testable import PixelDuet
 
 final class VitalTests: XCTestCase {
@@ -32,5 +33,35 @@ final class VitalTests: XCTestCase {
         let missing = VitalSample(cpuPercent: nil, memoryUsedBytes: nil, memoryTotalBytes: 0,
                                   batteryPercent: nil, batteryState: .unknown)
         XCTAssertNil(missing.memoryPercent)
+    }
+
+    func testFileCacheIsNotAppMemoryAndCompressorIsPhysical() {
+        // Anonymous counts include active and inactive apps, not file-backed caches.
+        XCTAssertEqual(usedMemoryBytes(anonymous: 60, purgeable: 10, wired: 20, compressed: 5,
+                                       pageSize: 16_384, total: 100 * 16_384), 75 * 16_384)
+        XCTAssertEqual(usedMemoryBytes(anonymous: 3, purgeable: 8, wired: 2, compressed: 1,
+                                       pageSize: 4_096, total: 16 * 4_096), 3 * 4_096)
+        XCTAssertNil(usedMemoryBytes(anonymous: 1, purgeable: 0, wired: 0, compressed: 0, pageSize: 0, total: 0))
+    }
+
+    func testBatterySlotAndUPSDoNotMasqueradeAsInternalBattery() {
+        let absent: [String: Any] = [kIOPSTypeKey: kIOPSInternalBatteryType, kIOPSIsPresentKey: false]
+        let ups: [String: Any] = [kIOPSTypeKey: kIOPSUPSType]
+        let real: [String: Any] = [kIOPSTypeKey: kIOPSInternalBatteryType, kIOPSIsPresentKey: true,
+                                   kIOPSCurrentCapacityKey: 43, kIOPSMaxCapacityKey: 100,
+                                   kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue]
+        XCTAssertEqual(VitalSampler.selectBattery([absent, ups]).state, .notPresent)
+        XCTAssertEqual(VitalSampler.selectBattery([nil, ups]).state, .unknown)
+        let b = VitalSampler.selectBattery([absent, ups, real])
+        XCTAssertEqual(b.state, .discharging); XCTAssertEqual(b.percent, 43)
+    }
+
+    func testBatteryDoesNotFabricateFullOrIgnoreUnplugging() {
+        let read = BatteryReading.internalCell
+        XCTAssertNil(read(130, 100, false, false, true).percent)
+        XCTAssertEqual(read(100, 100, false, false, true).state, .onAC)
+        XCTAssertEqual(read(96, 100, false, true, true).state, .full)
+        XCTAssertEqual(read(96, 100, true, true, false).state, .discharging)
+        XCTAssertEqual(read(nil, nil, false, true, nil).state, .unknown)
     }
 }

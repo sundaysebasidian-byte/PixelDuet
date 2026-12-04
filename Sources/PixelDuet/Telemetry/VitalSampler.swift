@@ -1,4 +1,5 @@
 import Foundation
+import notify
 import Darwin
 import IOKit.ps
 
@@ -9,21 +10,28 @@ final class VitalSampler {
     private let total = ProcessInfo.processInfo.physicalMemory
     private var cpuWindow = CPUWindow()
 
+    private var batteryToken: Int32 = -1
+    private var cachedBattery: BatteryReading?
+    private var batteryTime = -Double.infinity
+
     init() {
         host = mach_host_self()
+        var token: Int32 = -1
+        if notify_register_check(kIOPSNotifyPowerSource, &token) == NOTIFY_STATUS_OK { batteryToken = token }
         var bytes: vm_size_t = 0
         pageBytes = host_page_size(host, &bytes) == KERN_SUCCESS ? UInt64(bytes) : 0
     }
 
-    deinit { mach_port_deallocate(mach_task_self_, host) }
-
-    func reset() { cpuWindow = CPUWindow() }
+    deinit {
+        mach_port_deallocate(mach_task_self_, host)
+        if batteryToken >= 0 { notify_cancel(batteryToken) }
+    }
 
     func sample() -> VitalSample {
         let now = ProcessInfo.processInfo.systemUptime
         let cpu = cpuWindow.push(cpuTicks(), at: now)
         let used = residentBytes()
-        let battery = batteryReading()
+        let battery = batteryReading(at: now)
         return VitalSample(cpuPercent: cpu, memoryUsedBytes: used, memoryTotalBytes: total,
                            batteryPercent: battery.percent, batteryState: battery.state)
     }
@@ -53,19 +61,37 @@ final class VitalSampler {
             }
         }
         guard result == KERN_SUCCESS, count == capacity else { return nil }
-        let pages = UInt64(vm.active_count) + UInt64(vm.wire_count) + UInt64(vm.compressor_page_count)
-        return min(total, pages * pageBytes)
+        return usedMemoryBytes(anonymous: vm.internal_page_count, purgeable: vm.purgeable_count,
+                               wired: vm.wire_count, compressed: vm.compressor_page_count,
+                               pageSize: pageBytes, total: total)
     }
 
-    private func batteryReading() -> BatteryReading {
+    private func batteryReading(at now: TimeInterval) -> BatteryReading {
+        // No callback or extra wakeups. AC changes invalidate at the next sample; capacity
+        // is refreshed within 12 s even if powerd emits no source-change notification.
+        var changed: Int32 = 0
+        if batteryToken >= 0, notify_check(batteryToken, &changed) == NOTIFY_STATUS_OK, changed == 0,
+           now - batteryTime < 12, let cachedBattery { return cachedBattery }
+        let value = Self.readBattery()
+        cachedBattery = value.state == .unknown ? nil : value
+        batteryTime = now
+        return value
+    }
+
+    private static func readBattery() -> BatteryReading {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue()
         else { return .unavailable }
+        return selectBattery((list as NSArray).lazy.map { source in
+            IOPSGetPowerSourceDescription(info, source as CFTypeRef)?.takeUnretainedValue() as? [String: Any]
+        })
+    }
+
+    static func selectBattery<S: Sequence>(_ sources: S) -> BatteryReading where S.Element == [String: Any]? {
         var incomplete = false
-        for source in list as NSArray {
-            guard let d = IOPSGetPowerSourceDescription(info, source as CFTypeRef)?.takeUnretainedValue() as? [String: Any],
-                  let type = d[kIOPSTypeKey] as? String else { incomplete = true; continue }
-            guard type == kIOPSInternalBatteryType else { continue }
+        for description in sources {
+            guard let d = description, let type = d[kIOPSTypeKey] as? String else { incomplete = true; continue }
+            guard type == kIOPSInternalBatteryType, d[kIOPSIsPresentKey] as? Bool != false else { continue }
             let supply = d[kIOPSPowerSourceStateKey] as? String
             let ac: Bool? = supply == kIOPSACPowerValue ? true : supply == kIOPSBatteryPowerValue ? false : nil
             return .internalCell(current: d[kIOPSCurrentCapacityKey] as? Int, maximum: d[kIOPSMaxCapacityKey] as? Int,
