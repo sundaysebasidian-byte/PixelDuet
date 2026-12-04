@@ -214,7 +214,9 @@ import SpriteKit
     private func eventPoint(_ event: NSEvent) -> NSPoint {
         event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
     }
-    private func cancelGesture() {
+    /// A menu tracking loop can consume the release that belonged to a pet.
+    /// Retire both the AppKit press and any SpriteKit drag; late events are then ignored.
+    func cancelGesture() {
         cancelInputRecovery()
         if gesture?.dragging == true && gesture?.moveStage == false { scene.endDrag() }
         gesture = nil

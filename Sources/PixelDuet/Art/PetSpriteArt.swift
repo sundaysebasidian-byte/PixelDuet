@@ -11,18 +11,18 @@ enum PetSpriteArt {
     private static let stillFrames = [0,2,1,1,2,1,0,0,2,0,0,0,1,1,2,1,1,0,1,1,2,0,2,1,2,0,2,2,2,2,2,1,1,2,1,2,0,2,2,2]
     private static let colorSpace = CGColorSpaceCreateDeviceRGB()
     private static let pixelColors = PetSpritePixels.colors.map(\.bigEndian)
-    private static var cache = [SKTexture?](repeating: nil, count: PetSpritePixels.offsets.count - 1)
+    private static var cache = [(outfit: PetOutfit, texture: SKTexture)?](repeating: nil, count: PetSpritePixels.offsets.count - 1)
 
-    static func texture(character: String, pose: String, frame: Int, reducedMotion: Bool = false) -> SKTexture {
+    static func texture(character: String, pose: String, frame: Int, reducedMotion: Bool = false, outfit: PetOutfit = .original) -> SKTexture {
         texture(pet: character == "cat" ? 1 : 0, action: indices[pose] ?? 0,
-                frame: frame, reducedMotion: reducedMotion)
+                frame: frame, reducedMotion: reducedMotion, outfit: outfit)
     }
 
-    private static func texture(pet: Int, action: Int, frame: Int, reducedMotion: Bool = false) -> SKTexture {
+    private static func texture(pet: Int, action: Int, frame: Int, reducedMotion: Bool = false, outfit: PetOutfit = .original) -> SKTexture {
         let a = poseIDs.indices.contains(action) ? action : 0
         let f = reducedMotion ? stillFrames[a] : frame & 3
         let key = Int(PetSpritePixels.slots[((pet == 1 ? poseIDs.count : 0) + a) * 4 + f])
-        if let texture = cache[key] { return texture }
+        if let hit = cache[key], hit.outfit == outfit { return hit.texture }
         let w = PetSpritePixels.width, h = PetSpritePixels.height
         // Every run is a packed RGBA color. Writing a complete pixel avoids
         // per-channel work and lets the compiler initialize a whole run at once.
@@ -38,6 +38,7 @@ enum PetSpriteArt {
                 dst += count
             }
             precondition(dst == rgba.count)
+            if outfit != .original { outfit.stitch(into: rgba, slot: key, cat: pet == 1) }
             return Data(bytes: buffer, count: rgba.count * MemoryLayout<UInt32>.stride)
         }
         // CGImage interprets a top-first scanline buffer consistently, unlike raw GL textures.
@@ -49,7 +50,8 @@ enum PetSpriteArt {
                              shouldInterpolate: false, intent: .defaultIntent)!
         let tex = SKTexture(cgImage: bitmap)
         tex.filteringMode = .nearest
-        cache[key] = tex
+        // At most one texture per atlas slot, independent of outfit count.
+        cache[key] = (outfit, tex)
         return tex
     }
 }

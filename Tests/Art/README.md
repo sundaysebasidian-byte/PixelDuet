@@ -20,7 +20,23 @@ The original twenty four-frame sequences for each character remain pixel-identic
     swiftc -parse-as-library Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/MotionProbe.swift -o /tmp/duet-motion-probe && /tmp/duet-motion-probe
 
 To compare cold (uncached) native texture construction between releases, compile and run
-`TextureProbe.swift` with the two files in `Sources/PixelDuet/Art/` using `swiftc -O -parse-as-library`.
+`TextureProbe.swift` with all Swift files in `Sources/PixelDuet/Art/` using `swiftc -O -parse-as-library`.
 The probe prints elapsed nanoseconds for 320 requested frames and a digest of their rendered bytes.
 Run each sample in a new process and alternate old/new on the same machine; the timing
 does not measure application launch, frame rate, or total CPU use.
+
+## Wardrobe
+
+![The original pair and all eight optional outfits, rendered by SpriteKit](wardrobe.png)
+
+The paw menu and either pet's context menu have a Wardrobe. Each pet remembers its own
+selection; the original look is the default. Accessories attach to the animated body
+rectangle, so a hat follows a jump and a scarf follows a bow. They use the same
+pixel grid, input bounds, and pose effects as the original, with no extra sprites
+to animate. A texture slot holds only its most recently requested style.
+
+Compile the standalone native probe on macOS to check every displayed variant and
+recreate this contact sheet (no app install or live desktop interaction):
+
+    swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/WardrobeProbe.swift -o /tmp/pixel-duet-wardrobe
+    /tmp/pixel-duet-wardrobe Tests/Art/wardrobe.png
