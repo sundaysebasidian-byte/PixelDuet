@@ -13,7 +13,7 @@ to move both to another part of the desktop. The paw icon opens their menu.
   uses system glass when available and native vibrancy otherwise.
 - No account, network requests, telemetry upload or Accessibility permission.
 
-[Download the Apple Silicon preview](https://github.com/sundaysebasidian-byte/PixelDuet/releases/latest)
+[Download the Apple Silicon preview](https://github.com/sundaysebasidian-byte/PixelDuet/releases)
 for macOS 14 or later. The preview is ad-hoc signed and not notarized.
 If you prefer not to install it, build from source below.
 
