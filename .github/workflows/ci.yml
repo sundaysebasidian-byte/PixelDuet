@@ -26,4 +26,16 @@ jobs:
       - name: Wardrobe probe
         run: |
           swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/WardrobeProbe.swift -o "$RUNNER_TEMP/wardrobe"
-          "$RUNNER_TEMP/wardrobe"
+          mkdir -p "$RUNNER_TEMP/renders"
+          "$RUNNER_TEMP/wardrobe" "$RUNNER_TEMP/renders/wardrobe.png" "$RUNNER_TEMP/renders/pose-starts.png"
+      - name: Placement and texture probes
+        run: |
+          swiftc -parse-as-library Sources/PixelDuet/Desktop/DesktopPlacement.swift Tests/DesktopQA/PlacementProbe.swift -o "$RUNNER_TEMP/placement"
+          "$RUNNER_TEMP/placement"
+          swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/TextureProbe.swift -o "$RUNNER_TEMP/texture"
+          for i in 1 2 3; do "$RUNNER_TEMP/texture"; done
+      - name: Upload renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: renders
+          path: ${{ runner.temp }}/renders
