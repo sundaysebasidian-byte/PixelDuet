@@ -165,40 +165,13 @@ struct PixelUpdateTrust {
         func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?) { parser.abortParsing() }
     }
 
-    private final class Transport: NSObject, URLSessionTaskDelegate {
-        let asset: Bool
-        init(asset: Bool) { self.asset = asset }
-        private static let assetHosts: Set<String> = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            guard asset, let url = request.url, let host = url.host, Self.assetHosts.contains(host),
-                  url.scheme == "https", url.user == nil, url.password == nil, url.port == nil
-            else { completionHandler(nil); return }
-            completionHandler(request)
-        }
-        static func download(_ url: URL, asset: Bool, limit: Int, absentIsCurrent: Bool = false) async throws -> Data? {
-            let config = URLSessionConfiguration.ephemeral
-            config.httpShouldSetCookies = false
-            config.httpCookieStorage = nil
-            config.urlCredentialStorage = nil
-            config.timeoutIntervalForResource = asset ? 90 : 15
-            let session = URLSession(configuration: config, delegate: Transport(asset: asset), delegateQueue: nil)
-            defer { session.invalidateAndCancel() }
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-            request.setValue("PixelDuet", forHTTPHeaderField: "User-Agent")
-            request.networkServiceType = .background
-            let (bytes, response) = try await session.bytes(for: request)
-            guard let http = response as? HTTPURLResponse else { throw Failure.transport }
-            if absentIsCurrent && http.statusCode == 404 && http.url == url { return nil }
-            guard http.statusCode == 200, http.expectedContentLength <= limit else { throw Failure.transport }
-            var data = Data()
-            if http.expectedContentLength > 0 { data.reserveCapacity(Int(http.expectedContentLength)) }
-            for try await byte in bytes {
-                guard data.count < limit else { throw Failure.transport }
-                data.append(byte)
-            }
-            return data
-        }
+    private static func download(_ url: URL, asset: Bool, limit: Int, absentIsCurrent: Bool = false) async throws -> Data? {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("PixelDuet", forHTTPHeaderField: "User-Agent")
+        request.networkServiceType = .background
+        return try await PixelUpdateTransfer.get(request,
+            policy: .init(origin: url, limit: limit, timeout: asset ? 90 : 15,
+                          allowAssetCDN: asset, allowMissing: absentIsCurrent))
     }
 
     func prefetch() async throws -> Staged? {
@@ -207,10 +180,10 @@ struct PixelUpdateTrust {
         case .developerID: optionalFeed = false
         case .local: optionalFeed = true
         }
-        guard let feed = try await Transport.download(channel.feed, asset: false, limit: Self.maxFeedBytes,
+        guard let feed = try await Self.download(channel.feed, asset: false, limit: Self.maxFeedBytes,
                                                        absentIsCurrent: optionalFeed),
               let release = try release(in: feed) else { return nil }
-        guard let archive = try await Transport.download(release.url, asset: true, limit: release.length)
+        guard let archive = try await Self.download(release.url, asset: true, limit: release.length)
         else { throw Failure.transport }
         return try stage(feed: feed, release: release, archive: archive)
     }

@@ -78,34 +78,10 @@ struct PixelDuetRelease: Equatable {
         return entries.compactMap(\.eligible).filter { $0.version > installed }.max { $0.version < $1.version }
     }
 
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
-        func urlSession(
-            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
-        ) {
-            completionHandler(nil)
-        }
-    }
-
     static func fetch(after installed: PixelDuetVersion) async throws -> Self? {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = 15
-        let session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == endpoint else {
-            throw URLError(.badServerResponse)
-        }
-        let limit = 1_048_576
-        guard http.expectedContentLength <= limit else { throw URLError(.dataLengthExceedsMaximum) }
-        var data = Data()
-        for try await byte in bytes {
-            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
-            data.append(byte)
-        }
+        guard let data = try await PixelUpdateTransfer.get(request,
+            policy: .init(origin: endpoint, limit: 1_048_576, timeout: 15))
+        else { throw URLError(.badServerResponse) }
         return try newest(in: data, after: installed)
     }
 }

@@ -1,8 +1,34 @@
 import CryptoKit
 import Foundation
 import AppKit
+import os
 
 enum DuetCopy { static func pick(_ english: String, _ chinese: String) -> String { english } }
+
+
+private final class UpdateProtocolFixture: URLProtocol, @unchecked Sendable {
+    static let stalled = OSAllocatedUnfairLock(initialState: false)
+    static let cancelled = OSAllocatedUnfairLock(initialState: false)
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "pixel-transfer.invalid" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let url = request.url!, path = url.path
+        let status = path == "/missing" ? 404 : 200
+        let headers = path == "/oversized-header" ? ["Content-Length": "999"] : [:]
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if path == "/stall" {
+            Self.stalled.withLock { $0 = true }
+            return
+        }
+        client?.urlProtocol(self, didLoad: Data("abc".utf8))
+        client?.urlProtocol(self, didLoad: Data("def".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {
+        if request.url?.path == "/stall" { Self.cancelled.withLock { $0 = true } }
+    }
+}
 
 @main struct UpdateProbe {
     // RFC 8032 test vector #1. Public fixture only; never accepted by or stored in a production app.
@@ -43,7 +69,87 @@ enum DuetCopy { static func pick(_ english: String, _ chinese: String) -> String
         do { try block(); fatalError("Unexpected acceptance: \(message)") }
         catch { print("PASS \(message)") }
     }
+    static func transferProbe() async throws {
+        let host = URL(string: "https://pixel-transfer.invalid")!
+        @Sendable func request(_ path: String, limit: Int, allowMissing: Bool = false) async throws -> Data? {
+            let url = host.appendingPathComponent(path)
+            let config = URLSessionConfiguration.ephemeral
+            config.protocolClasses = [UpdateProtocolFixture.self]
+            return try await PixelUpdateTransfer.get(URLRequest(url: url),
+                policy: .init(origin: url, limit: limit, timeout: 5, allowMissing: allowMissing), configuration: config)
+        }
+        let received = try await request("exact", limit: 6)
+        precondition(received == Data("abcdef".utf8))
+        for (path, limit) in [("oversized-header", 6), ("overflowing-chunks", 5)] {
+            do { _ = try await request(path, limit: limit); fatalError("Oversize transfer accepted: \(path)") }
+            catch let error as URLError { precondition(error.code == .dataLengthExceedsMaximum) }
+        }
+        let missing = try await request("missing", limit: 6, allowMissing: true)
+        precondition(missing == nil)
+        do { _ = try await request("missing", limit: 6); fatalError("Missing required feed accepted") }
+        catch let error as URLError { precondition(error.code == .badServerResponse) }
+        print("PASS chunked transfer preserves bytes, enforces response and streaming bounds, and recognizes only optional 404")
+
+        let transfer = Task { try await request("stall", limit: 6) }
+        for _ in 0..<100 where !UpdateProtocolFixture.stalled.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(UpdateProtocolFixture.stalled.withLock({ $0 }))
+        transfer.cancel()
+        do { _ = try await transfer.value; fatalError("Cancelled transport accepted") }
+        catch is CancellationError {}
+        for _ in 0..<100 where !UpdateProtocolFixture.cancelled.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(UpdateProtocolFixture.cancelled.withLock({ $0 }), "Base session was not cancelled")
+        print("PASS cancelling the caller stops a stalled in-flight HTTP transfer")
+        let fixed = URL(string: "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/v0.1.4/Pixel-Duet-local-macOS.zip")!
+        let cdn = URL(string: "https://release-assets.githubusercontent.com/test")!
+        let preview = PixelUpdateTransfer.Policy(origin: fixed, limit: 1, timeout: 1)
+        let asset = PixelUpdateTransfer.Policy(origin: fixed, limit: 1, timeout: 1, allowAssetCDN: true)
+        precondition(preview.accepts(fixed) && !preview.accepts(cdn) && asset.accepts(cdn))
+        for invalid in ["https://example.org/test", "http://release-assets.githubusercontent.com/test",
+                        "https://user@release-assets.githubusercontent.com/test",
+                        "https://release-assets.githubusercontent.com:443/test",
+                        "https://github.com/elsewhere"] {
+            precondition(!asset.accepts(URL(string: invalid)!))
+        }
+        print("PASS redirect policy denies all feed hops and any non-asset HTTPS authority or credentials")
+    }
+
+    static func runBufferBenchmark() throws {
+        let payload = Data(repeating: 0xa7, count: 8 * 1024 * 1024)
+        let chunks = stride(from: 0, to: payload.count, by: 16_384).map { payload[$0..<($0 + 16_384)] }
+        func old() -> Data {
+            var data = Data()
+            data.reserveCapacity(payload.count)
+            for chunk in chunks { for byte in chunk { data.append(byte) } }
+            return data
+        }
+        func current() throws -> Data {
+            var buffer = PixelUpdateBuffer(limit: payload.count)
+            try buffer.prepare(expected: Int64(payload.count))
+            for chunk in chunks { try buffer.append(chunk) }
+            return buffer.data
+        }
+        var a: [Double] = [], b: [Double] = []
+        for _ in 0..<7 {
+            let start = DispatchTime.now().uptimeNanoseconds
+            let first = old()
+            let mid = DispatchTime.now().uptimeNanoseconds
+            let second = try current()
+            let end = DispatchTime.now().uptimeNanoseconds
+            precondition(first == second && second == payload)
+            a.append(Double(mid - start) / 1_000_000)
+            b.append(Double(end - mid) / 1_000_000)
+        }
+        let prior = a.sorted()[3], present = b.sorted()[3]
+        print(String(format: "BENCHMARK 8 MiB buffer accumulation (7-run median): %.2f ms → %.2f ms (%.1f×)", prior, present, prior / present))
+    }
+
     static func main() async throws {
+        try await transferProbe()
+        try runBufferBenchmark()
         let trust = PixelUpdateTrust(info: metadata)!
         precondition(PixelUpdateTrust.production() == nil, "Test harness must never enable production updates")
         var badInfo = metadata
