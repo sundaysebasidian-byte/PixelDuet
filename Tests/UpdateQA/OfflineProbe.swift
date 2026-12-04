@@ -205,6 +205,17 @@ private final class UpdateProtocolFixture: URLProtocol, @unchecked Sendable {
         let downgrade = try trust.release(in: sign(rss(build: "3")))
         precondition(downgrade == nil)
         print("PASS downgrade refused")
+        let advancedURL = URL(string: "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/v0.1.5/Pixel-Duet-macOS.zip")!
+        let advancedFeed = try sign(rss(url: advancedURL, build: "6", version: "0.1.5"))
+        let advanced = try trust.release(in: advancedFeed, newerThan: release)!
+        precondition(advanced.build == 6)
+        let seenAgain = try trust.release(in: advancedFeed, newerThan: advanced)
+        let older = try trust.release(in: feed, newerThan: advanced)
+        let raisedBuildOnly = try trust.release(in: sign(rss(build: "9")), newerThan: advanced)
+        let raisedVersionOnly = try trust.release(in: sign(rss(url: advancedURL, build: "5", version: "0.1.5")), newerThan: release)
+        precondition(seenAgain == nil && older == nil && raisedBuildOnly == nil && raisedVersionOnly == nil)
+        print("PASS ready updates do not redownload or regress after equal, stale, or inconsistently numbered signed feeds")
+
 
         let relay = try PixelUpdateRelay(stage: staged)
         precondition(relay.base == nil, "Staging cannot start a relay")

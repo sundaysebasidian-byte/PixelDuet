@@ -46,21 +46,34 @@ struct PixelDuetRelease: Equatable {
 
     private struct Entry: Decodable {
         struct Asset: Decodable {
-            let name: String
-            let state: String
+            let isMacArchive: Bool
+            private enum CodingKeys: String, CodingKey { case name, state }
+            init(from decoder: Decoder) {
+                let fields = try? decoder.container(keyedBy: CodingKeys.self)
+                isMacArchive = (try? fields?.decode(String.self, forKey: .name)) == "Pixel-Duet-macOS.zip"
+                    && (try? fields?.decode(String.self, forKey: .state)) == "uploaded"
+            }
         }
 
-        let tag_name: String
-        let draft: Bool
+        let tag: String?
+        let isPublished: Bool
         let assets: [Asset]
+        private enum CodingKeys: String, CodingKey { case tagName = "tag_name", draft, assets }
+
+        init(from decoder: Decoder) {
+            let fields = try? decoder.container(keyedBy: CodingKeys.self)
+            tag = try? fields?.decode(String.self, forKey: .tagName)
+            isPublished = (try? fields?.decode(Bool.self, forKey: .draft)) == false
+            assets = (try? fields?.decode([Asset].self, forKey: .assets)) ?? []
+        }
 
         var eligible: PixelDuetRelease? {
-            guard !draft, tag_name.first == "v",
-                  let version = PixelDuetVersion(String(tag_name.dropFirst())),
-                  assets.contains(where: { $0.name == "Pixel-Duet-macOS.zip" && $0.state == "uploaded" })
+            guard isPublished, let tag, tag.first == "v",
+                  let version = PixelDuetVersion(String(tag.dropFirst())),
+                  assets.contains(where: \.isMacArchive)
             else { return nil }
             let base = URL(string: "https://github.com/sundaysebasidian-byte/PixelDuet/releases/tag")!
-            return PixelDuetRelease(version: version, page: base.appendingPathComponent(tag_name))
+            return PixelDuetRelease(version: version, page: base.appendingPathComponent(tag))
         }
     }
 
@@ -75,7 +88,7 @@ struct PixelDuetRelease: Equatable {
 
     static func newest(in data: Data, after installed: PixelDuetVersion) throws -> Self? {
         let entries = try JSONDecoder().decode([Entry].self, from: data)
-        return entries.compactMap(\.eligible).filter { $0.version > installed }.max { $0.version < $1.version }
+        return entries.lazy.compactMap(\.eligible).filter { $0.version > installed }.max { $0.version < $1.version }
     }
 
     static func fetch(after installed: PixelDuetVersion) async throws -> Self? {
@@ -98,6 +111,7 @@ struct PixelDuetRelease: Equatable {
     private var automatic = true
     private var result = Result.notChecked
     private var requestTask: Task<Void, Never>?
+    private var requestWasAutomatic = false
     private var backgroundTask: Task<Void, Never>?
     #if PIXEL_SIGNED_UPDATES && canImport(Sparkle)
     private let trust = PixelUpdateTrust.operating()
@@ -119,7 +133,7 @@ struct PixelDuetRelease: Equatable {
             try? await Task.sleep(for: .seconds(25))
             while !Task.isCancelled, let delay = self?.backgroundDelay() {
                 if delay <= 0 {
-                    self?.check()
+                    self?.beginCheck(automatically: true)
                     try? await Task.sleep(for: .seconds(Self.period))
                 } else {
                     try? await Task.sleep(for: .seconds(delay))
@@ -131,8 +145,14 @@ struct PixelDuetRelease: Equatable {
     func stop() {
         backgroundTask?.cancel()
         backgroundTask = nil
+        cancelCheck()
+    }
+
+    private func cancelCheck() {
         requestTask?.cancel()
         requestTask = nil
+        requestWasAutomatic = false
+        if case .checking = result { result = .notChecked }
     }
 
     private func backgroundDelay(now: Date = .now) -> TimeInterval {
@@ -140,11 +160,13 @@ struct PixelDuetRelease: Equatable {
         return max(0, Self.period - now.timeIntervalSince(last))
     }
 
-    @objc private func check() {
+    @objc private func check() { beginCheck(automatically: false) }
+
+    private func beginCheck(automatically: Bool) {
         #if PIXEL_SIGNED_UPDATES && canImport(Sparkle)
         guard installer == nil else { return }
         if let trust {
-            checkSigned(trust)
+            checkSigned(trust, automatically: automatically)
             return
         }
         // Bad production metadata is not a preview; refuse to use a weaker channel.
@@ -156,6 +178,7 @@ struct PixelDuetRelease: Equatable {
         guard let installed, requestTask == nil else { return }
         defaults.set(Date.now, forKey: Self.lastCheckKey)
         result = .checking
+        requestWasAutomatic = automatically
         requestTask = Task { [weak self] in
             let result: Result
             do {
@@ -166,19 +189,23 @@ struct PixelDuetRelease: Equatable {
             guard !Task.isCancelled, let self else { return }
             self.result = result
             self.requestTask = nil
+            self.requestWasAutomatic = false
         }
     }
 
     #if PIXEL_SIGNED_UPDATES && canImport(Sparkle)
-    private func checkSigned(_ trust: PixelUpdateTrust) {
+    private func checkSigned(_ trust: PixelUpdateTrust, automatically: Bool) {
         guard requestTask == nil else { return }
         if staged == nil { result = .checking }
+        requestWasAutomatic = automatically
+        let verifiedRelease = staged?.release
         requestTask = Task { [weak self] in
             do {
-                let staged = try await trust.prefetch()
+                let next = try await trust.prefetch(newerThan: verifiedRelease)
                 guard !Task.isCancelled, let self else { return }
-                self.staged = staged
-                if let staged {
+                if let next { self.staged = next }
+                // A later empty or stale feed cannot discard the signed version already offered.
+                if let staged = self.staged {
                     self.defaults.removeObject(forKey: Self.lastCheckKey)
                     self.result = .ready(staged.release.version, staged.release.build)
                     if self.lastAnnouncedBuild != staged.release.build {
@@ -191,6 +218,7 @@ struct PixelDuetRelease: Equatable {
                     self.closeUpdateNotice()
                 }
                 self.requestTask = nil
+                self.requestWasAutomatic = false
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 // A previously verified archive remains usable even if subsequent network checks fail.
@@ -200,6 +228,7 @@ struct PixelDuetRelease: Equatable {
                     self.result = .failed
                 }
                 self.requestTask = nil
+                self.requestWasAutomatic = false
             }
         }
     }
@@ -250,8 +279,7 @@ struct PixelDuetRelease: Equatable {
         let shownBuild = (sender as? NSButton)?.tag ?? (sender as? NSMenuItem)?.representedObject as? Int
         guard installer == nil, let staged, shownBuild == staged.release.build else { return }
         closeUpdateNotice()
-        requestTask?.cancel()
-        requestTask = nil
+        cancelCheck()
         do {
             let install = try PixelSparkleInstall(stage: staged) { [weak self] in
                 guard let self else { return }
@@ -284,7 +312,14 @@ struct PixelDuetRelease: Equatable {
         automatic.toggle()
         defaults.set(automatic, forKey: Self.automaticKey)
         if automatic { start() }
-        else { backgroundTask?.cancel(); backgroundTask = nil }
+        else {
+            backgroundTask?.cancel()
+            backgroundTask = nil
+            if requestWasAutomatic {
+                defaults.removeObject(forKey: Self.lastCheckKey)
+                cancelCheck()
+            }
+        }
     }
 
     @objc private func openRelease() {

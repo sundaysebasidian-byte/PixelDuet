@@ -47,6 +47,20 @@ final class ReleaseDiscoveryTests: XCTestCase {
         XCTAssertNil(try! PixelDuetRelease.newest(in: Data(body.utf8), after: PixelDuetVersion("0.1.10-rc.2+local")!))
     }
 
+    func testMalformedRowsAndAssetsDoNotHideValidPublishedRelease() {
+        let body = """
+        [
+          null,
+          {"tag_name":"v0.1.8","assets":[{"name":"Pixel-Duet-macOS.zip","state":"uploaded"}]},
+          {"tag_name":false,"draft":false,"assets":24},
+          {"tag_name":"v0.1.7","draft":false,"assets":[{"name":"Pixel-Duet-macOS.zip"}]},
+          {"tag_name":"v0.1.4","draft":false,"assets":[null,"ignored",{"name":"Pixel-Duet-macOS.zip","state":"uploaded"}]}
+        ]
+        """
+        let release = try! PixelDuetRelease.newest(in: Data(body.utf8), after: PixelDuetVersion("0.1.0")!)
+        XCTAssertEqual(release?.version.display, "0.1.4")
+    }
+
     func testRequestTargetsOnlyPublicOfficialReleaseMetadata() {
         let request = PixelDuetRelease.request
         XCTAssertEqual(request.url?.absoluteString, "https://api.github.com/repos/sundaysebasidian-byte/PixelDuet/releases?per_page=12")

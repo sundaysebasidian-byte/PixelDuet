@@ -77,6 +77,12 @@ struct PixelUpdateTrust {
         let url: URL
         let length: Int
         let signature: Data
+
+        func isNewer(than previous: Release) -> Bool {
+            guard build > previous.build, let version = PixelDuetVersion(version),
+                  let priorVersion = PixelDuetVersion(previous.version) else { return false }
+            return version > priorVersion
+        }
     }
 
     struct Staged {
@@ -85,7 +91,7 @@ struct PixelUpdateTrust {
         let archive: Data
     }
 
-    func release(in signedFeed: Data) throws -> Release? {
+    func release(in signedFeed: Data, newerThan staged: Release? = nil) throws -> Release? {
         let marker = Data("<!-- sparkle-signatures:\n".utf8)
         guard signedFeed.count <= Self.maxFeedBytes,
               let boundary = signedFeed.range(of: marker, options: .backwards),
@@ -116,15 +122,21 @@ struct PixelUpdateTrust {
               let url = URL(string: urlString)
         else { throw Failure.feed }
         guard build > self.build, version > self.version else { return nil }
-        return Release(version: reader.version, build: build, url: url, length: size, signature: signature)
+        let release = Release(version: reader.version, build: build, url: url, length: size, signature: signature)
+        if let staged, !release.isNewer(than: staged) { return nil }
+        return release
     }
 
     func stage(feed: Data, release: Release, archive: Data) throws -> Staged {
-        guard try self.release(in: feed) == release,
-              archive.count == release.length, archive.starts(with: [0x50, 0x4b, 0x03, 0x04]),
+        guard try self.release(in: feed) == release else { throw Failure.archive }
+        return try stage(verifiedFeed: feed, release: release, archive: archive)
+    }
+
+    private func stage(verifiedFeed: Data, release: Release, archive: Data) throws -> Staged {
+        guard archive.count == release.length, archive.starts(with: [0x50, 0x4b, 0x03, 0x04]),
               key.isValidSignature(release.signature, for: archive)
         else { throw Failure.archive }
-        return Staged(feed: feed, release: release, archive: archive)
+        return Staged(feed: verifiedFeed, release: release, archive: archive)
     }
 
     private final class ReleaseReader: NSObject, XMLParserDelegate {
@@ -174,7 +186,7 @@ struct PixelUpdateTrust {
                           allowAssetCDN: asset, allowMissing: absentIsCurrent))
     }
 
-    func prefetch() async throws -> Staged? {
+    func prefetch(newerThan staged: Release? = nil) async throws -> Staged? {
         let optionalFeed: Bool
         switch channel {
         case .developerID: optionalFeed = false
@@ -182,10 +194,12 @@ struct PixelUpdateTrust {
         }
         guard let feed = try await Self.download(channel.feed, asset: false, limit: Self.maxFeedBytes,
                                                        absentIsCurrent: optionalFeed),
-              let release = try release(in: feed) else { return nil }
+              let release = try release(in: feed, newerThan: staged) else { return nil }
         guard let archive = try await Self.download(release.url, asset: true, limit: release.length)
         else { throw Failure.transport }
-        return try stage(feed: feed, release: release, archive: archive)
+        try Task.checkCancellation()
+        // These immutable bytes produced the selected release above; Sparkle will check both again on install.
+        return try stage(verifiedFeed: feed, release: release, archive: archive)
     }
 }
 #endif

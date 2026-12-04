@@ -55,7 +55,9 @@ final class PixelUpdateTransfer: NSObject, URLSessionDataDelegate, @unchecked Se
 
     static func get(_ request: URLRequest, policy: Policy,
                     configuration: URLSessionConfiguration = .ephemeral) async throws -> Data? {
-        guard request.url == policy.origin, policy.limit >= 0 else { throw URLError(.badURL) }
+        guard request.url == policy.origin, policy.origin.scheme == "https", policy.origin.host != nil,
+              policy.origin.user == nil, policy.origin.password == nil, policy.origin.port == nil,
+              policy.limit >= 0 else { throw URLError(.badURL) }
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
