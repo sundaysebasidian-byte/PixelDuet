@@ -6,6 +6,8 @@ import AppKit
 @MainActor final class DuetScene: SKScene {
     static let duoNames = DuetScore.all.map(\.name)
     static let soloNames = DuetScore.solos
+    /// Short gestures between rests, by name so atlas changes can't swap them.
+    static let ambientSolos = ["blink","nod","shake","listen","blush","pounce"].compactMap(soloNames.firstIndex(of:))
     private(set) var behavior: DuetBehavior = .balanced
     var onHitRegionsChanged: ((CGRect?, CGRect?) -> Void)?
     var onRenderDemand: ((Bool) -> Void)?
@@ -173,7 +175,7 @@ import AppKit
         // Short native draws between rest periods; enough time for every keyframe
         // without asking the desktop compositor to animate the rendering surface.
         if behavior.playsDuet(cycle:idleCycle) { triggerDuo() }
-        else { triggerSolo(pet:idleCycle % 2,index:[1,20,21,27,29,38][(idleCycle / 2) % 6],duration:0.54) }
+        else { triggerSolo(pet:idleCycle % 2,index:Self.ambientSolos[(idleCycle / 2) % Self.ambientSolos.count],duration:0.54) }
     }
     func setVisible(_ enabled: Bool) {
         guard visible != enabled else { return }
