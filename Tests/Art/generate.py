@@ -1,11 +1,11 @@
 """Original geometric pixel puppets. Build with Python 3; preview PNGs use Pillow only."""
 from pathlib import Path
 from dataclasses import dataclass
-import base64, itertools, textwrap
+import base64, itertools, textwrap, zlib
 ROOT=Path(__file__).resolve().parents[2]
 W,H=32,28
 COLORS=['00000000','542F35FF','995340FF','D67B5CFF','E59578FF','FFD39AFF','251F30FF','764D6AFF','9B83D5FF','B9A4E4FF','F2D8FBFF','F6989CFF','A694D7FF','FAE6BEFF','77AABBFF','FFFFFFFF']
-POSES=['idle','blink','walk','run','jump','land','sit','sleep','wake','happy','sad','curious','startled','wave','stretch','focus','hot','lowPower','celebrate','yawn']
+POSES=['idle','blink','walk','run','jump','land','sit','sleep','wake','happy','sad','curious','startled','wave','stretch','focus','hot','lowPower','celebrate','yawn','nod','shake','bow','tiptoe','prance','shuffle','peek','listen','ponder','blush','sneeze','giggle','swoon','pout','whistle','salute','drum','sway','pounce','starstruck']
 class Canvas:
     def __init__(self): self.p=[0]*(W*H)
     def at(self,x,y,c):
@@ -46,6 +46,26 @@ def pose(name,f,cat):
     if name=='lowPower':s.face='half';s.fx='battery';s.feet=8;s.dh=A(-4,-4,-3,-4);s.ears=-1;s.arms=-1;s.tail=5
     if name=='celebrate':s.face=A('smile','wink','smile','closed');s.lift=A(0,2,3,1);s.fx='confetti';s.arms=2;s.feet=A(1,5,3,6);s.tail=A(3,2,1,2)
     if name=='yawn':s.face=A('half','yawn','yawn','closed');s.fx='breath';s.dh=A(-2,-1,0,-2);s.arms=3;s.tail=4;s.ears=-1
+    if name=='nod':s.dh=A(0,-1,-3,-1);s.face=A('open','half','closed','half');s.ears=A(0,-1,-2,-1);s.tail=1
+    if name=='shake':s.x=A(-1,0,1,0);s.look=A(-1,0,1,0);s.face='intent';s.tail=A(1,0,2,0);s.ears=-1
+    if name=='bow':s.dw=A(0,2,3,1);s.dh=A(0,-3,-5,-2);s.feet=8;s.face='closed';s.arms=-1;s.tail=A(1,2,3,2)
+    if name=='tiptoe':s.lift=A(1,2,1,2);s.feet=A(1,7,3,7);s.look=1;s.arms=3;s.face='half';s.tail=3
+    if name=='prance':s.lift=A(0,2,3,1);s.feet=A(1,5,3,6);s.arms=A(1,2,1,0);s.face='smile';s.tail=A(1,2,3,2)
+    if name=='shuffle':s.x=A(-1,0,1,0);s.feet=A(5,2,6,4);s.dh=-2;s.dw=1;s.arms=-2;s.face='uneven';s.look=A(1,1,-1,-1)
+    if name=='peek':s.x=A(-1,0,1,0);s.dh=A(-4,-3,-1,-3);s.ears=A(-2,0,2,0);s.face=A('closed','half','wink','half');s.arms=3
+    if name=='listen':s.ears=A(0,1,2,1);s.arms=A(3,4,5,4);s.look=A(0,-1,-1,0);s.face='uneven';s.tail=0
+    if name=='ponder':s.face='half';s.look=A(-1,0,1,0);s.arms=3;s.ears=2;s.fx='thought';s.tail=4
+    if name=='blush':s.face=A('open','half','closed','half');s.fx='cheek';s.arms=-1;s.dh=A(-1,-2,-3,-2);s.ears=-1
+    if name=='sneeze':s.face=A('half','closed','startled','half');s.dh=A(1,0,-3,-1);s.arms=A(3,-1,-2,3);s.fx='puff';s.tail=A(2,3,4,1)
+    if name=='giggle':s.face='smile';s.dh=A(-1,-3,-1,-2);s.arms=A(3,4,3,5);s.look=A(-1,0,1,0);s.fx='cheek';s.tail=2
+    if name=='swoon':s.face=A('wink','closed','smile','closed');s.x=A(0,1,1,0);s.fx='heart';s.arms=1;s.ears=-1;s.tail=5
+    if name=='pout':s.face='pout';s.fx='cheek';s.dw=A(0,2,3,1);s.dh=-1;s.arms=-1;s.look=-1;s.ears=-2
+    if name=='whistle':s.face='round';s.fx='note';s.look=1;s.dh=A(0,1,0,-1);s.arms=0;s.ears=1
+    if name=='salute':s.face=A('open','intent','wink','open');s.arms=A(3,5,5,3);s.dh=A(0,1,1,0);s.tail=3;s.ears=1
+    if name=='drum':s.arms=A(4,-1,5,-1);s.feet=A(1,2,3,4);s.face='intent';s.dh=A(0,-1,0,-2);s.fx='beat';s.tail=4
+    if name=='sway':s.x=A(-2,0,2,0);s.arms=A(1,2,1,0);s.face='closed';s.feet=A(1,8,3,8);s.tail=A(1,2,3,2)
+    if name=='pounce':s.dh=A(-4,-2,0,-2);s.dw=A(2,1,-1,1);s.lift=A(0,1,4,1);s.feet=A(8,5,7,6);s.arms=-2;s.face='intent';s.tail=3
+    if name=='starstruck':s.face='sparkle';s.fx='star';s.ears=1;s.arms=A(1,2,2,1);s.lift=A(0,1,2,1);s.tail=2
     return s
 def eyes(c,x,y,face,look):
     for n in range(2):
@@ -57,6 +77,9 @@ def eyes(c,x,y,face,look):
         elif face=='startled':c.box(a,b-1,3,4,6);c.at(a,b-1,15)
         else:c.box(a,b,1 if face=='open' else 2,3,6)
     if face in ('pant','round','startled','yawn'):c.box(x+4+look,y+3,2,3 if face=='yawn' else 2,6)
+    if face=='sparkle':
+        for a in (x,x+9):c.box(a-1,y+1,4,1,6);c.at(a,y+1,13)
+    if face=='pout':c.box(x+4,y+4,3,1,6);c.at(x+4,y+3,6)
     if face=='pant':c.box(x+4+look,y+5,2,1,11)
 def sprite(kind,name,f):
     cat=kind=='cat';s=pose(name,f,cat);c=Canvas()
@@ -85,7 +108,7 @@ def sprite(kind,name,f):
     c.box(x,y,w,h,base)
     if cat:
         for n in (0,1):
-            ex=x if n==0 else x+w-3;eh=(3 if n==0 else 3)+s.ears
+            ex=x if n==0 else x+w-3;eh=3+s.ears
             if s.ears==2 and n==1:eh=2
             c.box(ex,y-eh+2,3,max(1,eh-1),base)
             c.box(ex+(0 if n==0 else 1),y-eh,2,eh+1,base)
@@ -108,6 +131,13 @@ def sprite(kind,name,f):
     if fx=='confetti':
         for ax,ay,co in [(3,6,9),(24,4,13),(28,13,11),(7,3,14)]:c.box(ax+f%2,ay+(f*2)%5,1+(f%2),1,co)
     if fx=='breath' and f in (1,2):c.box(x+w+1,mid+1,2,1,10);c.at(x+w+3,mid,10)
+    ax,ay=25+f%2,6-f//2
+    if fx=='thought':c.at(ax-3,ay+3,9);c.box(ax,ay,3,2,9)
+    if fx=='puff' and f>=2:c.line(25,13,28,12,10);c.at(27,15,10);c.at(29,14,10)
+    if fx=='heart':c.box(ax-1,ay,2,2,11);c.box(ax+2,ay,2,2,11);c.box(ax,ay+1,3,2,11);c.at(ax+1,ay+3,11)
+    if fx=='note':c.box(ax,ay,1,4,12);c.box(ax-2,ay+3,3,2,12);c.box(ax,ay,3,1,12)
+    if fx=='beat':c.line(4,12-f%2,5,14-f%2,13);c.at(27,12+f%2,13)
+    if fx=='star':c.line(ax-1,ay,ax+1,ay,13);c.line(ax,ay-1,ax,ay+1,13)
     return bytes(c.p)
 def make_data():
     raw=[];offs=[];unique={};slots=[]
@@ -136,7 +166,8 @@ def generated():
     raw,ofs,slots=make_data()
     colors=', '.join('0x'+x for x in COLORS)
     bounds=', '.join('CGRect(x:%d,y:%d,width:%d,height:%d)'%hit_bounds(k) for k in ('orange','cat'))
-    blob='\n'.join(textwrap.wrap(base64.b64encode(raw).decode(),100))
-    return '// Generated from Tests/Art/generate.py. Do not hand-edit.\nimport Foundation\n\nenum PetSpritePixels {\n    static let width = 32, height = 28\n    static let poses = ['+', '.join('"'+x+'"' for x in POSES)+']\n    static let colors: [UInt32] = ['+colors+']\n    static let hitBounds = ['+bounds+']\n    static let slots: [UInt8] = ['+', '.join(str(v) for v in slots)+']\n    static let offsets: [Int] = ['+', '.join(str(v) for v in ofs)+']\n    static let runs = Data(base64Encoded: """\n'+blob+'\n""", options: .ignoreUnknownCharacters)!\n}\n'
+    encoder=zlib.compressobj(level=9,wbits=-15)
+    blob='\n'.join(textwrap.wrap(base64.b64encode(encoder.compress(raw)+encoder.flush()).decode(),100))
+    return '// Generated from Tests/Art/generate.py. Do not hand-edit.\nimport Foundation\n\nenum PetSpritePixels {\n    static let width = 32, height = 28\n    static let poses = ['+', '.join('"'+x+'"' for x in POSES)+']\n    static let colors: [UInt32] = ['+colors+']\n    static let hitBounds = ['+bounds+']\n    static let slots: [UInt16] = ['+', '.join(str(v) for v in slots)+']\n    static let offsets: [Int] = ['+', '.join(str(v) for v in ofs)+']\n    static let runs: Data = try! (Data(base64Encoded: """\n'+blob+'\n""", options: .ignoreUnknownCharacters)! as NSData).decompressed(using: .zlib) as Data\n}\n'
 if __name__=='__main__':
     (ROOT/'Sources/PixelDuet/Art/PetSpritePixels.swift').write_text(generated())

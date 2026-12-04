@@ -4,9 +4,9 @@ import XCTest
 final class DuetRuntimeTests: XCTestCase {
     func testEveryChoreographyHasDistinctTimedActorDirections() {
         let scores = DuetScore.all
-        XCTAssertGreaterThanOrEqual(scores.count,16)
+        XCTAssertEqual(scores.count,36)
         XCTAssertEqual(Set(scores.map(\.name)).count,scores.count)
-        XCTAssertGreaterThanOrEqual(Set(DuetScore.solos).count,16)
+        XCTAssertEqual(Set(DuetScore.solos).count,40)
         for (i,score) in scores.enumerated() {
             XCTAssertTrue((3...8).contains(score.beats.count),score.name)
             XCTAssertGreaterThan(score.beats.reduce(0){$0+$1.seconds},1.5)
@@ -30,6 +30,30 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertTrue(all.contains{$0.cat.hop > 0 && $0.orange.hop == 0})
         XCTAssertTrue(all.contains{$0.orange.hop > 0 && $0.cat.hop > 0})
     }
+    func testClickCyclesThroughEveryDisplayedActionBeforeRepeating() {
+        var seen = Set<Int>(), index = 13
+        for _ in DuetScore.solos { XCTAssertTrue(seen.insert(index).inserted); index = DuetScore.nextSolo(index) }
+        XCTAssertEqual(index,13)
+        XCTAssertEqual(DuetScore.solos,PetSpritePixels.poses)
+    }
+    func testMotionEasesIntoWiderTravelAndHonorsEnergySaving() {
+        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true),60)
+        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true,saving:true),30)
+        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,saving:true),15)
+        XCTAssertEqual(DuetPacing.fps(reduced:true,dragging:false,moving:true),10)
+        XCTAssertGreaterThan(DuetPacing.walk("run"),0.21)
+        let v = DuetPacing.horizontal(0,distance:100,dt:1.0/60)
+        XCTAssertGreaterThan(v,0); XCTAssertLessThan(v,50)
+        XCTAssertEqual(DuetPacing.horizontal(v,distance:100,dt:1.0/60),
+                       DuetPacing.horizontal(0,distance:100,dt:1.0/30),accuracy:0.000001)
+    }
+    func testPackedSpriteAtlasDecompressesEveryFrameWithoutOverrun() {
+        let bytes = PetSpritePixels.runs
+        XCTAssertEqual(PetSpritePixels.offsets.last,bytes.count)
+        for (a,b) in zip(PetSpritePixels.offsets,PetSpritePixels.offsets.dropFirst()) {
+            XCTAssertEqual(bytes[a..<b].reduce(0) { $0 + Int($1 >> 4) + 1 },32*28)
+        }
+    }
     func testCpuHysteresisAndRelease() {
         var l = DuetVitalsLatch()
         let sequence: [(Double,DuetVitalsLatch.Condition)] = [(79,.neutral),(80,.busy),(68,.busy),(62,.neutral),(77,.neutral)]
@@ -47,7 +71,7 @@ final class DuetRuntimeTests: XCTestCase {
     }
     func testReducedMotionPacingPreservesScoreTimeAndInteractiveDrags() {
         XCTAssertEqual(DuetPacing.fps(reduced:true,dragging:false),10)
-        XCTAssertEqual(DuetPacing.fps(reduced:true,dragging:true),30)
+        XCTAssertEqual(DuetPacing.fps(reduced:true,dragging:true),60)
         XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false),30)
         let twoSeconds = (0..<20).reduce(0.0) { elapsed,_ in elapsed + DuetPacing.step(0.1,reduced:true) }
         XCTAssertEqual(twoSeconds,2,accuracy:0.00001)
