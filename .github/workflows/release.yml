@@ -1,0 +1,27 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the app version
+        run: test "v$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Packaging/Info.plist)" = "$GITHUB_REF_NAME"
+      - name: Unit tests
+        run: swift test
+      - name: Build preview
+        run: bash Packaging/build.sh "$RUNNER_TEMP/dist"
+      - name: Publish preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          shasum -a 256 -c Pixel-Duet-macOS.zip.sha256
+          gh release create "$GITHUB_REF_NAME" Pixel-Duet-macOS.zip Pixel-Duet-macOS.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "Pixel Duet ${GITHUB_REF_NAME#v} Preview" \
+            --notes-file "$GITHUB_WORKSPACE/.github/release-notes/$GITHUB_REF_NAME.md"
