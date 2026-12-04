@@ -63,6 +63,8 @@ import SpriteKit
     private var gesture: Gesture?
 
     init() {
+        // Configure the native surface before AppKit attaches it to the window.
+        view.allowsTransparency = true
         canvas.contentView = view
         view.ignoresSiblingOrder = true
         view.autoresizingMask = [.width, .height]
@@ -93,8 +95,8 @@ import SpriteKit
         guard !visible else { return }
         visible = true
         validatePosition()
-        canvas.orderFrontRegardless()
         scene.setVisible(true)
+        canvas.orderFrontRegardless()
         syncHitPanels()
     }
     func hide() {
