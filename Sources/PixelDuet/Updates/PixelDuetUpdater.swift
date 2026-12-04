@@ -130,13 +130,14 @@ struct PixelDuetRelease: Equatable {
         guard installed != nil, automatic, backgroundTask == nil else { return }
         backgroundTask = Task { [weak self] in
             // Delay startup I/O, then wait instead of polling. Persist cadence across relaunches.
-            try? await Task.sleep(for: .seconds(25))
+            // Hour-scale waits need no precision; tolerance lets macOS coalesce the wakeups.
+            try? await Task.sleep(for: .seconds(25), tolerance: .seconds(5))
             while !Task.isCancelled, let delay = self?.backgroundDelay() {
                 if delay <= 0 {
                     self?.beginCheck(automatically: true)
-                    try? await Task.sleep(for: .seconds(Self.period))
+                    try? await Task.sleep(for: .seconds(Self.period), tolerance: .seconds(60))
                 } else {
-                    try? await Task.sleep(for: .seconds(delay))
+                    try? await Task.sleep(for: .seconds(delay), tolerance: .seconds(min(60, delay / 10)))
                 }
             }
         }
