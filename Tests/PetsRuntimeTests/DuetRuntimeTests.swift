@@ -4,9 +4,9 @@ import XCTest
 final class DuetRuntimeTests: XCTestCase {
     func testEveryChoreographyHasDistinctTimedActorDirections() {
         let scores = DuetScore.all
-        XCTAssertEqual(scores.count,36)
+        XCTAssertEqual(scores.count,42)
         XCTAssertEqual(Set(scores.map(\.name)).count,scores.count)
-        XCTAssertEqual(Set(DuetScore.solos).count,40)
+        XCTAssertEqual(Set(DuetScore.solos).count,48)
         for (i,score) in scores.enumerated() {
             XCTAssertTrue((3...8).contains(score.beats.count),score.name)
             XCTAssertGreaterThan(score.beats.reduce(0){$0+$1.seconds},1.5)
@@ -36,6 +36,30 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertEqual(index,13)
         XCTAssertEqual(DuetScore.solos,PetSpritePixels.poses)
     }
+    @MainActor func testAmbientGesturesAllExist() {
+        XCTAssertEqual(DuetScene.ambientSolos.map { DuetScore.solos[$0] },["blink","nod","shake","listen","blush","pounce"])
+    }
+    func testMoveMenuShowsReadableDistinctTitles() {
+        XCTAssertEqual(DuetScore.title(solo:"lowPower"),"Low power")
+        XCTAssertEqual(DuetScore.title(solo:"idle"),"Idle")
+        let titles = DuetScore.solos.map(DuetScore.title(solo:))
+        XCTAssertEqual(Set(titles).count,titles.count)
+    }
+    func testVitalReactionsAreTheIntendedScores() {
+        func name(_ c: DuetVitalsLatch.Condition) -> String? { DuetScore.reaction(to:c).map { DuetScore.all[$0].name } }
+        XCTAssertEqual(name(.busy),"Cool-down fan")
+        XCTAssertEqual(name(.crowded),"Quiet company")
+        XCTAssertEqual(name(.unplugSoon),"Battery break")
+        XCTAssertNil(name(.neutral))
+    }
+    func testAutomaticDuetsVisitEveryChoreographyBeforeRepeating() {
+        var seen = Set<Int>(), index = 0
+        for _ in DuetScore.all { XCTAssertTrue(seen.insert(index).inserted); index = DuetScore.nextDuet(index) }
+        XCTAssertEqual(index,0)
+        XCTAssertEqual(DuetScore.cycleStep(count:42,preferred:7),11)
+        XCTAssertEqual(DuetScore.cycleStep(count:36,preferred:7),7)
+        XCTAssertEqual(DuetScore.cycleStep(count:1,preferred:7),1)
+    }
     func testMotionEasesIntoWiderTravelAndHonorsEnergySaving() {
         XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true),24)
         XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true,saving:true),20)
@@ -46,6 +70,60 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertGreaterThan(v,0); XCTAssertLessThan(v,50)
         XCTAssertEqual(DuetPacing.horizontal(v,distance:100,dt:1.0/60),
                        DuetPacing.horizontal(0,distance:100,dt:1.0/30),accuracy:0.000001)
+    }
+    func testHopsTakeOffOnlyFromSupport() {
+        let floor: CGFloat = 28, far = CGPoint(x: 300, y: floor)
+        XCTAssertTrue(DuetPhysics.standing(CGPoint(x: 80, y: floor), vy: 0, floor: floor, partner: far))
+        // The apex of a hop has near-zero vertical speed but nothing underneath.
+        XCTAssertFalse(DuetPhysics.standing(CGPoint(x: 80, y: floor + 30), vy: 0.4, floor: floor, partner: far))
+        let below = CGPoint(x: 90, y: floor)
+        XCTAssertTrue(DuetPhysics.standing(CGPoint(x: 80, y: floor + 44), vy: 0, floor: floor, partner: below))
+        XCTAssertFalse(DuetPhysics.standing(CGPoint(x: 80, y: floor + 44), vy: -60, floor: floor, partner: below))
+        XCTAssertFalse(DuetPhysics.standing(CGPoint(x: 130, y: floor + 44), vy: 0, floor: floor, partner: below))
+    }
+
+    func testAirDragIsQuadraticAndFrameRateIndependentEnough() {
+        let fast = DuetPhysics.airDrag(CGVector(dx:280,dy:0),dt:0.1)
+        let slow = DuetPhysics.airDrag(CGVector(dx:28,dy:0),dt:0.1)
+        XCTAssertLessThan(fast.dx/280,slow.dx/28)
+        var stepped = CGVector(dx:200,dy:-150)
+        for _ in 0..<6 { stepped = DuetPhysics.airDrag(stepped,dt:1.0/60) }
+        let once = DuetPhysics.airDrag(CGVector(dx:200,dy:-150),dt:0.1)
+        XCTAssertEqual(stepped.dx,once.dx,accuracy:1.5)
+        XCTAssertEqual(stepped.dx/stepped.dy,once.dx/once.dy,accuracy:0.0001)
+        XCTAssertEqual(DuetPhysics.airDrag(.zero,dt:1),.zero)
+    }
+    func testFloorFrictionStopsWithoutReversing() {
+        var dx: CGFloat = 260, t = 0.0
+        while dx > 0 { dx = DuetPhysics.slide(dx,dt:1.0/60); t += 1.0/60; XCTAssertGreaterThanOrEqual(dx,0) }
+        XCTAssertEqual(t,0.43,accuracy:0.05)
+        XCTAssertEqual(DuetPhysics.slide(-3,dt:1.0/60),0)
+    }
+    func testLandingsBounceOnlyWhenHard() {
+        XCTAssertEqual(DuetPhysics.landing(-120),0)
+        XCTAssertEqual(DuetPhysics.landing(40),0)
+        let hard = DuetPhysics.landing(-450), harder = DuetPhysics.landing(-900)
+        XCTAssertGreaterThan(hard,0); XCTAssertLessThan(hard,450*0.43)
+        XCTAssertEqual(harder,900*0.42,accuracy:0.001)
+        XCTAssertEqual(DuetPhysics.rebound(200,intoPositive:true,restitution:0.35),-70,accuracy:0.001)
+        XCTAssertEqual(DuetPhysics.rebound(-200,intoPositive:true,restitution:0.35),-200)
+    }
+    func testThrowUsesRecentAcceptedTravelNotOneNoisyEvent() {
+        var fling = DuetThrow()
+        // Whole-point jitter at 120 Hz around a steady 90 pt/s drag.
+        for k in 0..<12 {
+            let t = Double(k)/120
+            fling.add(CGPoint(x:(90*t + (k % 2 == 0 ? 0.4 : -0.4)).rounded(),y:50),at:t)
+        }
+        XCTAssertEqual(fling.velocity.dx,90,accuracy:25)
+        XCTAssertEqual(fling.velocity.dy,0)
+        var paused = fling
+        paused.add(CGPoint(x:90*11.0/120,y:50),at:11.0/120 + 0.05)
+        XCTAssertLessThan(paused.velocity.dx,fling.velocity.dx*0.7,"holding still before release damps the throw")
+        fling.add(CGPoint(x:500,y:500),at:1)
+        XCTAssertEqual(fling.velocity,.zero,"a lone late sample is not a throw")
+        fling.add(CGPoint(x:400,y:500),at:0.5)
+        XCTAssertEqual(fling.velocity,.zero,"time going backwards starts over")
     }
     func testPackedSpriteAtlasDecompressesEveryFrameWithoutOverrun() {
         let bytes = PetSpritePixels.runs

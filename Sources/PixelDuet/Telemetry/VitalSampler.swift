@@ -70,9 +70,10 @@ final class VitalSampler {
     private func batteryReading(at now: TimeInterval) -> BatteryReading {
         // Charge/AC changes invalidate at the next sample (2 s with the panel open).
         // Keep a 12-second cache limit even if powerd emits no notification.
+        // Without a notify token, the time limit alone still spares an IOKit read every poll.
         var changed: Int32 = 0
-        if batteryToken >= 0, notify_check(batteryToken, &changed) == NOTIFY_STATUS_OK, changed == 0,
-           now - batteryTime < 12, let cachedBattery { return cachedBattery }
+        let quiet = batteryToken < 0 || (notify_check(batteryToken, &changed) == NOTIFY_STATUS_OK && changed == 0)
+        if quiet, now - batteryTime < 12, let cachedBattery { return cachedBattery }
         let value = Self.readBattery()
         cachedBattery = value.state == .unknown ? nil : value
         batteryTime = now

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [trunk]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Art
+        run: python3 Tests/Art/verify_art.py
+      - name: Build
+        run: swift build
+      - name: Unit tests
+        run: swift test
+      - name: SpriteKit scene probe
+        run: sh Tests/RuntimeQA/run-mac.sh
+      - name: SpriteKit motion probe
+        run: |
+          swiftc -parse-as-library Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/MotionProbe.swift -o "$RUNNER_TEMP/motion"
+          "$RUNNER_TEMP/motion"
+      - name: Wardrobe probe
+        run: |
+          swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/WardrobeProbe.swift -o "$RUNNER_TEMP/wardrobe"
+          mkdir -p "$RUNNER_TEMP/renders"
+          "$RUNNER_TEMP/wardrobe" "$RUNNER_TEMP/renders/wardrobe.png" "$RUNNER_TEMP/renders/pose-starts.png"
+      - name: Placement and texture probes
+        run: |
+          swiftc -parse-as-library Sources/PixelDuet/Desktop/DesktopPlacement.swift Tests/DesktopQA/PlacementProbe.swift -o "$RUNNER_TEMP/placement"
+          "$RUNNER_TEMP/placement"
+          swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/TextureProbe.swift -o "$RUNNER_TEMP/texture"
+          for i in 1 2 3; do "$RUNNER_TEMP/texture"; done
+      - name: Desktop window, menu and input probes
+        timeout-minutes: 8
+        run: sh Tests/DesktopQA/run-mac.sh --duets --resume --input
+      - name: Upload renders
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: renders
+          path: ${{ runner.temp }}/renders

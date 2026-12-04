@@ -64,6 +64,14 @@ final class VitalTests: XCTestCase {
         XCTAssertEqual(read(96, 100, true, true, false).state, .discharging)
         XCTAssertEqual(read(nil, nil, false, true, nil).state, .unknown)
     }
+    func testOneFailedCPUReadKeepsTheBaseline() {
+        var window = CPUWindow()
+        XCTAssertNil(window.push(.init(user: .max - 1, system: 12, idle: 4, nice: 0), at: 1))
+        XCTAssertNil(window.push(nil, at: 3))
+        XCTAssertEqual(window.push(.init(user: 2, system: 14, idle: 8, nice: 0), at: 5), 60)
+        XCTAssertNil(window.push(nil, at: 60))
+        XCTAssertNil(window.push(.init(user: 9, system: 14, idle: 9, nice: 0), at: 61), "stale after 45 s")
+    }
     func testCPUCounterResetDoesNotLookLikeARealWrap() {
         var window = CPUWindow()
         XCTAssertNil(window.push(.init(user: 50, system: 30, idle: 200, nice: 0), at: 100))

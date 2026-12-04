@@ -146,6 +146,6 @@ import SpriteKit
                 precondition(frames.allSatisfy { $0.size() == CGSize(width:32,height:28) && $0.filteringMode == .nearest })
             }
         }
-        print("SpriteKit: 320 frames; both pet colors and transparency; persistent behavior, real ambient timer, quiet vital faces, native hide/show, saving, Reduce Motion and drag passed")
+        print("SpriteKit: 384 frames; both pet colors and transparency; persistent behavior, real ambient timer, quiet vital faces, native hide/show, saving, Reduce Motion and drag passed")
     }
 }

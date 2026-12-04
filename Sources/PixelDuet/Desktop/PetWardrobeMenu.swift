@@ -17,8 +17,9 @@ import AppKit
                 item.target = target
                 let key = "\(pet).\(look.rawValue)"
                 if swatches[key] == nil {
-                    let texture = PetSpriteArt.texture(character: pet == 1 ? "cat" : "orange", pose: "idle", frame: 0, outfit: look)
-                    swatches[key] = NSImage(cgImage: texture.cgImage(), size: NSSize(width:32,height:28))
+                    // Not the texture cache: a swatch must not evict the outfit on screen.
+                    let image = PetSpriteArt.image(character: pet == 1 ? "cat" : "orange", pose: "idle", frame: 0, outfit: look)
+                    swatches[key] = NSImage(cgImage: image, size: NSSize(width:32,height:28))
                 }
                 item.image = swatches[key]
                 choices.addItem(item)
@@ -48,6 +49,10 @@ import AppKit
         case .polar: return cat ? pick("Moon moth wings", "月蛾翅") : pick("Prism wings", "冰晶帆翼")
         case .record: return cat ? pick("Vinyl pin", "黑胶胸针") : pick("Cassette headphones", "磁带耳机")
         case .night: return cat ? pick("Crescent tiara", "月牙发冠") : pick("Comet crown", "彗星王冠")
+        case .bloom: return cat ? pick("Clover sprout", "三叶草芽") : pick("Daisy crown", "雏菊花冠")
+        case .chef: return cat ? pick("Gingham kerchief", "格纹领巾") : pick("Chef's toque", "厨师帽")
+        case .party: return cat ? pick("Ribbon bow", "蝴蝶结") : pick("Party hat", "派对帽")
+        case .aviator: return cat ? pick("Aviator cap", "飞行员帽") : pick("Flight goggles", "飞行护目镜")
         }
     }
 }

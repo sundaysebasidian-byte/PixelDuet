@@ -22,6 +22,7 @@ import AppKit
     private var hoveredPet: Int?
     private var hoveringVitals = false
     private var hoverWork: DispatchWorkItem?
+    private var powerObserver: NSObjectProtocol?
     var onSamplerState: ((Bool, Bool) -> Void)?
 
     init(behaviorDefaults: UserDefaults = .standard, pointerLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation }) {
@@ -52,7 +53,10 @@ import AppKit
         stage.installContextMenus(makeMenu)
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        nc.addObserver(self, selector: #selector(powerModeChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        // Low Power Mode changes can be posted off the main thread; hop before touching the scene.
+        powerObserver = nc.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.powerModeChanged() }
+        }
         let wc = NSWorkspace.shared.notificationCenter
         wc.addObserver(self, selector: #selector(activeSpaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         wc.addObserver(self, selector: #selector(reduceMotionChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
@@ -73,6 +77,7 @@ import AppKit
         onSamplerState?(false, false)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
+        if let powerObserver { NotificationCenter.default.removeObserver(powerObserver) }
         hoverWork?.cancel()
         stage.hide()
         if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
@@ -177,7 +182,7 @@ import AppKit
         let anchor = stage.vitalsAnchor(for: activePet)
         glass?.align(near: anchor, in: stage.usableScreen(near: NSPoint(x: anchor.midX, y: anchor.midY)))
     }
-    @objc private func powerModeChanged() {
+    private func powerModeChanged() {
         let lowBattery = newestVitals.onBatteryPower && (newestVitals.battery.map { $0 <= 20 } ?? false)
         stage.scene.setEnergySaving(ProcessInfo.processInfo.isLowPowerModeEnabled || lowBattery)
     }
@@ -304,7 +309,7 @@ import AppKit
         menu.addItem(.separator())
         for (idx, label) in [pick("Orange pet", "橙色小宠"), pick("Purple cat", "紫色猫猫"), pick("Duets", "双宠联动")].enumerated() {
             let sub = NSMenu(title: label)
-            let names = idx == 2 ? DuetScene.duoNames : DuetScene.soloNames
+            let names = idx == 2 ? DuetScene.duoNames : DuetScene.soloNames.map(DuetScore.title(solo:))
             for (actionIndex, name) in names.enumerated() {
                 let it = NSMenuItem(title: name, action: #selector(play(_:)), keyEquivalent: "")
                 it.target = self

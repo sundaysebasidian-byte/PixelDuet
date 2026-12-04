@@ -18,7 +18,7 @@ class ArtTests(unittest.TestCase):
     def test_meaningful_groups(self):
         for kind in KINDS:
             groups=[tuple(sprite(kind,p,f) for f in range(4)) for p in POSES]
-            self.assertEqual(len(set(groups)),40)
+            self.assertEqual(len(set(groups)),len(POSES))
             for p,frames in zip(POSES,groups):self.assertGreaterEqual(len(set(frames)),2,(kind,p))
     def test_motion_and_framing_contract(self):
         txt=(ROOT/'Sources/PixelDuet/Art/PetSpriteArt.swift').read_text()
