@@ -61,6 +61,26 @@ enum DuetCopy { static func pick(_ english: String, _ chinese: String) -> String
         precondition(staged.feed == feed && staged.archive == archive)
         print("PASS trusted appcast and original archive staged byte-for-byte, correct version/build")
 
+        var localMeta = metadata
+        localMeta.removeValue(forKey: "PixelUpdateTeamIdentifier")
+        localMeta["PixelUpdateLocalChannel"] = true
+        localMeta["SUFeedURL"] = PixelUpdateTrust.localFeedURL.absoluteString
+        let local = PixelUpdateTrust(info: localMeta)!
+        let localDownload = URL(string: "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/v0.1.4/Pixel-Duet-local-macOS.zip")!
+        let localFeed = try sign(rss(url: localDownload))
+        let localRelease = try local.release(in: localFeed)!
+        precondition(localRelease.url == localDownload)
+        _ = try local.stage(feed: localFeed, release: localRelease, archive: archive)
+        reject("production channel cannot consume a local ZIP") { _ = try trust.release(in: localFeed) }
+        reject("local channel cannot consume a production ZIP") { _ = try local.release(in: feed) }
+        localMeta["PixelUpdateTeamIdentifier"] = "1234567890"
+        precondition(PixelUpdateTrust(info: localMeta) == nil)
+        localMeta.removeValue(forKey: "PixelUpdateTeamIdentifier")
+        localMeta.removeValue(forKey: "SUPublicEDKey")
+        precondition(PixelUpdateTrust(info: localMeta) == nil)
+        print("PASS local channel asset/feed are exclusive and missing enrollment fails closed")
+
+
         reject("unsigned appcast") { _ = try trust.release(in: rss()) }
         var modified = feed
         modified[15] ^= 1
