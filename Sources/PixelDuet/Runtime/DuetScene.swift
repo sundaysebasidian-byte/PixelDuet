@@ -373,6 +373,7 @@ import AppKit
         for i in 0..<2 {
             let n = actors[i], p = bounded(n.position)
             let thrown = freePet == i && dragged == nil && !reduced
+            let wasFalling = fallSpeed[i] < -1
             if p != n.position {
                 if let b = n.physicsBody {
                     var v = b.velocity
@@ -393,7 +394,9 @@ import AppKit
             }
             positionDrawing(i, at: CGPoint(x: p.x.rounded() - p.x, y: p.y.rounded() - p.y))
             if p.y > restY + 1.25 { onFloor = false }
-            if freePet == i && p.y <= restY + 1.25 && poses[i] == "jump" { poses[i] = "land"; animationTime[i] = 0 }
+            // Landing on the other pet's head counts too: the fall stopped on support.
+            let supported = p.y <= restY + 1.25 || (wasFalling && (n.physicsBody?.velocity.dy ?? 0) >= -1)
+            if freePet == i && supported && poses[i] == "jump" { poses[i] = "land"; animationTime[i] = 0 }
         }
         notifyRects()
         // The upper bound also prevents an unlucky stacked collision running indefinitely.
