@@ -100,6 +100,9 @@ final class DuetRuntimeTests: XCTestCase {
         }
         XCTAssertEqual(fling.velocity.dx,90,accuracy:25)
         XCTAssertEqual(fling.velocity.dy,0)
+        var paused = fling
+        paused.add(CGPoint(x:90*11.0/120,y:50),at:11.0/120 + 0.05)
+        XCTAssertLessThan(paused.velocity.dx,fling.velocity.dx*0.7,"holding still before release damps the throw")
         fling.add(CGPoint(x:500,y:500),at:1)
         XCTAssertEqual(fling.velocity,.zero,"a lone late sample is not a throw")
         fling.add(CGPoint(x:400,y:500),at:0.5)

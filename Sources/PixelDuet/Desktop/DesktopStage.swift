@@ -355,12 +355,14 @@ import SpriteKit
         gesture = g
     }
     private func end(_ pet: Int, _ event: NSEvent) {
-        guard let g = gesture, g.pet == pet else { return }
+        guard var g = gesture, g.pet == pet else { return }
         gesture = nil
         defer { finishSurfaceRefresh() }
         if g.dragging {
             if !g.moveStage {
                 let age = event.timestamp - g.time
+                // A pause before letting go has no drag events; sample it so it damps the throw.
+                if let held = scene.dragPosition { g.fling.add(held, at: event.timestamp) }
                 scene.endDrag(velocity: (0..<0.10).contains(age) ? g.fling.velocity : .zero)
             }
         } else if !DesktopPlacement.isDrag(from:g.start,to:eventPoint(event)) {
