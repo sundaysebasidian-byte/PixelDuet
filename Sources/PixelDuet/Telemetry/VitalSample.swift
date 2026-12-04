@@ -33,9 +33,11 @@ struct CPUTicks: Equatable {
 struct CPUWindow {
     private var last: (ticks: CPUTicks, time: TimeInterval)?
     mutating func push(_ ticks: CPUTicks?, at now: TimeInterval) -> Double? {
+        // A failed host_statistics read keeps the baseline; the 45 s limit still expires it.
+        guard let ticks else { return nil }
         let previous = last
-        last = ticks.map { ($0, now) }
-        guard let ticks, let previous, now > previous.time, now - previous.time <= 45 else { return nil }
+        last = (ticks, now)
+        guard let previous, now > previous.time, now - previous.time <= 45 else { return nil }
         if ticks == previous.ticks {
             // A no-progress reading must not make an old baseline look more recent.
             last = previous
