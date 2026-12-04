@@ -4,6 +4,8 @@ import AppKit
 @MainActor final class DesktopApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let stage = DesktopStage()
     let presentation = VitalsPresentation()
+    private let updates = PixelDuetUpdater()
+    private let behaviorDefaults: UserDefaults
     private var glass: GlassVitalsWindow?
     private var newestVitals = DisplayVitals()
     private var panelVisible: Bool { glass?.isVisible == true }
@@ -19,6 +21,12 @@ import AppKit
     private var hoveringVitals = false
     private var hoverWork: DispatchWorkItem?
     var onSamplerState: ((Bool, Bool) -> Void)?
+
+    init(behaviorDefaults: UserDefaults = .standard) {
+        self.behaviorDefaults = behaviorDefaults
+        super.init()
+        stage.scene.setBehavior(DuetBehavior.load(from: behaviorDefaults))
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -51,8 +59,10 @@ import AppKit
         reduceMotionChanged()
         refreshPresence()
         if CommandLine.arguments.contains("--show-stats") { showPanel() }
+        updates.start()
     }
     func applicationWillTerminate(_ notification: Notification) {
+        updates.stop()
         onSamplerState?(false, false)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
@@ -187,6 +197,12 @@ import AppKit
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu.items.isEmpty { buildMenu(menu) }
+        updates.refreshMenuItem(in: menu)
+        if let choices = menu.item(withTag: MenuTag.behavior.rawValue)?.submenu?.items {
+            for choice in choices {
+                choice.state = choice.representedObject as? String == stage.scene.behavior.rawValue ? .on : .off
+            }
+        }
         let pick = DuetCopy.pick
         menu.item(withTag: MenuTag.vitals.rawValue)?.title = panelVisible
             ? pick("Close Mac vitals", "关闭 Mac 状态") : pick("Show Mac vitals", "查看 Mac 状态")
@@ -200,7 +216,35 @@ import AppKit
         }
     }
 
-    private enum MenuTag: Int { case vitals = 1, pets, motion }
+    private enum MenuTag: Int { case vitals = 1, pets, motion, behavior }
+
+    @objc private func chooseBehavior(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let choice = DuetBehavior(rawValue: raw) else { return }
+        stage.scene.setBehavior(choice)
+        choice.save(to: behaviorDefaults)
+    }
+
+    private func createBehaviorMenu() -> NSMenuItem {
+        let title = DuetCopy.pick("Activity", "活跃度")
+        let root = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let submenu = NSMenu(title: title)
+        for choice in DuetBehavior.allCases {
+            let label: String
+            switch choice {
+            case .balanced: label = DuetCopy.pick("Balanced", "均衡")
+            case .quiet: label = DuetCopy.pick("Quiet", "安静")
+            case .playful: label = DuetCopy.pick("Playful", "活泼")
+            }
+            let item = NSMenuItem(title: label, action: #selector(chooseBehavior(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.rawValue
+            submenu.addItem(item)
+        }
+        root.tag = MenuTag.behavior.rawValue
+        root.submenu = submenu
+        return root
+    }
     private func buildMenu(_ menu: NSMenu) {
         func entry(_ title: String, _ selector: Selector, _ key: String = "") -> NSMenuItem {
             let it = NSMenuItem(title: title, action: selector, keyEquivalent: key)
@@ -229,6 +273,9 @@ import AppKit
         entry("", #selector(togglePets)).tag = MenuTag.pets.rawValue
         _ = entry(pick("Move pets to this display", "移到当前显示器"), #selector(resetLocation))
         entry(pick("Reduce motion", "减弱动态效果"), #selector(toggleReduce)).tag = MenuTag.motion.rawValue
+        menu.addItem(.separator())
+        menu.addItem(createBehaviorMenu())
+        menu.addItem(updates.makeMenuItem())
         menu.addItem(.separator())
         _ = entry(pick("Quit Pixel Duet", "退出 Pixel Duet"), #selector(quit), "q")
     }

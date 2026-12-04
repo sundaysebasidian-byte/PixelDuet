@@ -12,17 +12,31 @@ import Combine
         verifyInputGeometry()
         if CommandLine.arguments.contains("--lifecycle") { verifyPresence() }
         if CommandLine.arguments.contains("--input") { verifyInput() }
-        let app = DesktopApp()
+        let suite = "PixelDuet.DesktopProbe." + UUID().uuidString
+        let isolated = UserDefaults(suiteName: suite)!
+        defer { isolated.removePersistentDomain(forName: suite) }
+        let app = DesktopApp(behaviorDefaults: isolated)
         let menu = NSMenu()
         app.menuNeedsUpdate(menu)
-        let groups = menu.items.compactMap(\.submenu).map(\.items)
+        let submenus = menu.items.compactMap(\.submenu)
+        precondition(submenus.count == 5)
+        let groups = submenus.prefix(3).map(\.items)
+        let choices = submenus[3].items
+        precondition(choices.count == 3)
+        let quiet = choices.first { ($0.representedObject as? String) == DuetBehavior.quiet.rawValue }!
+        precondition(NSApp.sendAction(quiet.action!, to: quiet.target, from: quiet))
+        app.menuNeedsUpdate(menu)
+        precondition(quiet.state == .on && app.stage.scene.behavior == .quiet)
+        precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.behavior == .quiet)
+        precondition(submenus[4].items.contains { $0.target is PixelDuetUpdater })
+
         precondition(groups.map(\.count) == [40, 40, 36], "missing selectable expressions/duets")
         precondition(groups.allSatisfy { Set($0.map(\.title)).count == $0.count })
         let actions = groups.flatMap { $0 }
         precondition(actions.allSatisfy { $0.action != nil && $0.target === app })
         for _ in 0..<20 {
             app.menuNeedsUpdate(menu)
-            let now = menu.items.compactMap(\.submenu).flatMap(\.items)
+            let now = menu.items.compactMap(\.submenu).prefix(3).flatMap(\.items)
             precondition(now.count == actions.count && zip(now, actions).allSatisfy { $0.0 === $0.1 })
         }
         let card = GlassVitalsWindow(state: VitalsPresentation(), onClose: {})
