@@ -29,8 +29,11 @@ struct DisplayVitals: Equatable {
 }
 
 enum DuetCopy {
+    // Resolved once: menus and the card call this for every string they build,
+    // and macOS relaunches apps to apply a new language anyway.
+    private static let prefersChinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
     static func pick(_ english: String, _ chinese: String) -> String {
-        Locale.preferredLanguages.first?.hasPrefix("zh") == true ? chinese : english
+        prefersChinese ? chinese : english
     }
 }
 
