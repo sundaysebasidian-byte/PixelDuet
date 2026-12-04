@@ -17,8 +17,9 @@ import AppKit
                 item.target = target
                 let key = "\(pet).\(look.rawValue)"
                 if swatches[key] == nil {
-                    let texture = PetSpriteArt.texture(character: pet == 1 ? "cat" : "orange", pose: "idle", frame: 0, outfit: look)
-                    swatches[key] = NSImage(cgImage: texture.cgImage(), size: NSSize(width:32,height:28))
+                    // Not the texture cache: a swatch must not evict the outfit on screen.
+                    let image = PetSpriteArt.image(character: pet == 1 ? "cat" : "orange", pose: "idle", frame: 0, outfit: look)
+                    swatches[key] = NSImage(cgImage: image, size: NSSize(width:32,height:28))
                 }
                 item.image = swatches[key]
                 choices.addItem(item)
