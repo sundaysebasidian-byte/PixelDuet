@@ -122,6 +122,27 @@ import CryptoKit
         let next = panel(1), b = center(1)
         mouse(.leftMouseDown,next,b); mouse(.leftMouseUp,next,b)
         precondition(clicks == 1)
-        print("native menu: named/random replay, stage drag, interrupted Option-drag, stale release, hidden reopen, next click")
+        choose(duets, 1)
+        let limit = ProcessInfo.processInfo.systemUptime + 8
+        while !scene.view!.isPaused && ProcessInfo.processInfo.systemUptime < limit {
+            pump(0.05)
+        }
+        precondition(scene.view!.isPaused, "the final named duet did not settle back to quiet idle")
+        choose(menu, menu.index(of: hide))
+        precondition(!stage.visible)
+        choose(menu, menu.index(of: hide))
+        precondition(stage.visible, "the explicit Show command did not restore the pets")
+        for pet in [0, 1] {
+            let pointed = panel(pet), point = center(pet), before = clicks
+            mouse(.leftMouseDown, pointed, point); mouse(.leftMouseUp, pointed, point)
+            precondition(clicks == before + 1, "pet did not respond to its next click")
+            let dragging = panel(pet), anchor = center(pet), origin = canvas.frame.origin
+            let moved = CGPoint(x: anchor.x + 18, y: anchor.y + 14)
+            mouse(.leftMouseDown, dragging, anchor); mouse(.leftMouseDragged, dragging, moved)
+            mouse(.leftMouseUp, dragging, moved)
+            precondition(canvas.frame.origin == CGPoint(x: origin.x + 18, y: origin.y + 14),
+                         "pet did not respond to its next drag")
+        }
+        print("native menu: named/random replay, stage drag, interrupted Option-drag, stale release, restart from hidden, settled idle and both pets responsive")
     }
 }
