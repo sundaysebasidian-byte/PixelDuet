@@ -1,5 +1,7 @@
 # Pixel Duet
 
+![Pixel Duet: the orange companion and the lavender cat](Tests/Art/resting-pair.png)
+
 Two pixel pets live on your Mac desktop. Click either pet to see a reaction
 and open the translucent Mac vitals card. Drag a pet to move it, or Option-drag
 to move both to another part of the desktop. The paw icon opens their menu.
