@@ -81,6 +81,18 @@ import SpriteKit
             precondition(orange(scene).texture === texture(DuetScore.solos[13]), "an invisible cue consumed the first action")
             withExtendedLifetime(view) {}
         }
+        if runs("hidden-style") {
+            let (view, scene) = makeScene()
+            scene.beginDrag(pet: 0, at: scene.children[0].position)
+            let held = orange(scene).texture
+            precondition(held === texture("curious"))
+            scene.setVisible(false)
+            scene.setReducedMotion(true)
+            precondition(view.isPaused && orange(scene).texture === held, "hidden accessibility toggle changed the sprite texture")
+            scene.setVisible(true)
+            let first = PetSpriteArt.texture(character: "orange", pose: "idle", frame: 0, reducedMotion: true)
+            precondition(orange(scene).texture === first, "the first shown frame should reflect the deferred accessibility change")
+        }
         if runs("repeat") {
             let (view, scene) = makeScene()
             let pose = DuetScore.solos.first { texture($0, 0) !== texture($0, 1) }!

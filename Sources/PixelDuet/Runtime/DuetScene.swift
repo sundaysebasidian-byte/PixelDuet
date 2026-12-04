@@ -142,8 +142,12 @@ import AppKit
     func setVisible(_ enabled: Bool) {
         guard visible != enabled else { return }
         visible = enabled
-        if enabled { wake() }
-        else {
+        if enabled {
+            // Visibility and accessibility can change while the surface sleeps.
+            // Bind the current resting pose before the first visible frame.
+            if ready { poses = restingPoses; paint(0); notifyRects() }
+            wake()
+        } else {
             restPending = false
             idleTask?.cancel(); idleTask = nil; view?.isPaused = true; prevTime = nil
             dragged = nil; beats.removeAll(keepingCapacity:true); goals = [nil,nil]; freePet = nil
@@ -162,14 +166,17 @@ import AppKit
         if view?.isPaused == true { scheduleAmbient() } else { refreshPacing() }
     }
     func setReducedMotion(_ enabled: Bool) {
-        guard reduced != enabled else { return }; reduced = enabled
+        guard reduced != enabled else { return }
+        reduced = enabled
+        rendered = ["",""]
+        guard ready, visible else { return }
         if enabled {
             freePet = nil; goals = [nil,nil]
             for (i,n) in actors.enumerated() where i != dragged {
                 n.physicsBody?.velocity = .zero; n.position = CGPoint(x:n.position.x,y:restY)
             }
         }
-        rendered = ["",""]; if ready { paint(0); wake() }
+        paint(0); wake()
     }
     func triggerDuo() {
         guard ready, visible, dragged == nil else { return }
