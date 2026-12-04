@@ -36,6 +36,14 @@ enum DuetPhysics {
     /// Upward speed after hitting the floor while falling at `vy`.
     static func landing(_ vy: CGFloat) -> CGFloat { vy < 0 ? -vy * restitution(impact: vy) : 0 }
 
+    /// Pets are 38×44 boxes: a pet stands if it is on the floor, or at rest on top of
+    /// the partner. Near-zero vertical speed alone is also the apex of a hop.
+    static let body = CGSize(width: 38, height: 44)
+    static func standing(_ p: CGPoint, vy: CGFloat, floor: CGFloat, partner q: CGPoint) -> Bool {
+        if p.y <= floor + 1.25 { return true }
+        return abs(vy) < 1 && abs(p.x - q.x) < body.width && abs(p.y - q.y - body.height) < 2
+    }
+
     /// Velocity along an axis after the body was clamped against a wall or ceiling.
     static func rebound(_ v: CGFloat, intoPositive: Bool, restitution: CGFloat) -> CGFloat {
         let into = intoPositive ? v > 0 : v < 0

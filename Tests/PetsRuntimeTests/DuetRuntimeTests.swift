@@ -71,6 +71,17 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertEqual(DuetPacing.horizontal(v,distance:100,dt:1.0/60),
                        DuetPacing.horizontal(0,distance:100,dt:1.0/30),accuracy:0.000001)
     }
+    func testHopsTakeOffOnlyFromSupport() {
+        let floor: CGFloat = 28, far = CGPoint(x: 300, y: floor)
+        XCTAssertTrue(DuetPhysics.standing(CGPoint(x: 80, y: floor), vy: 0, floor: floor, partner: far))
+        // The apex of a hop has near-zero vertical speed but nothing underneath.
+        XCTAssertFalse(DuetPhysics.standing(CGPoint(x: 80, y: floor + 30), vy: 0.4, floor: floor, partner: far))
+        let below = CGPoint(x: 90, y: floor)
+        XCTAssertTrue(DuetPhysics.standing(CGPoint(x: 80, y: floor + 44), vy: 0, floor: floor, partner: below))
+        XCTAssertFalse(DuetPhysics.standing(CGPoint(x: 80, y: floor + 44), vy: -60, floor: floor, partner: below))
+        XCTAssertFalse(DuetPhysics.standing(CGPoint(x: 130, y: floor + 44), vy: 0, floor: floor, partner: below))
+    }
+
     func testAirDragIsQuadraticAndFrameRateIndependentEnough() {
         let fast = DuetPhysics.airDrag(CGVector(dx:280,dy:0),dt:0.1)
         let slow = DuetPhysics.airDrag(CGVector(dx:28,dy:0),dt:0.1)

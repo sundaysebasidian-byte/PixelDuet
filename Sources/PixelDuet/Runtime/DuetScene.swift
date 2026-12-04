@@ -261,7 +261,7 @@ import AppKit
             goals[i] = reduced ? nil : px(cue.x)
             // Take off only from support (floor or the other pet), never mid-air.
             if !reduced, cue.hop > 0, let body = actors[i].physicsBody,
-               actors[i].position.y <= restY + 1.25 || abs(body.velocity.dy) < 1 {
+               DuetPhysics.standing(actors[i].position, vy: body.velocity.dy, floor: restY, partner: actors[1-i].position) {
                 body.velocity = CGVector(dx:body.velocity.dx,dy:CGFloat(cue.hop))
             }
         }
