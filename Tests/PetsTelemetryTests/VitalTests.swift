@@ -64,4 +64,37 @@ final class VitalTests: XCTestCase {
         XCTAssertEqual(read(96, 100, true, true, false).state, .discharging)
         XCTAssertEqual(read(nil, nil, false, true, nil).state, .unknown)
     }
+    func testCPUCounterResetDoesNotLookLikeARealWrap() {
+        var window = CPUWindow()
+        XCTAssertNil(window.push(.init(user: 50, system: 30, idle: 200, nice: 0), at: 100))
+        XCTAssertNil(window.push(.init(user: 2, system: 3, idle: 4, nice: 0), at: 102))
+        XCTAssertEqual(window.push(.init(user: 3, system: 3, idle: 7, nice: 0), at: 104), 25)
+    }
+
+    func testStalledCPUTicksDoNotExtendTheComparisonWindow() {
+        var window = CPUWindow()
+        let frozen = CPUTicks(user: 50, system: 30, idle: 200, nice: 0)
+        XCTAssertNil(window.push(frozen, at: 100))
+        XCTAssertNil(window.push(frozen, at: 126))
+        XCTAssertNil(window.push(.init(user: 51, system: 30, idle: 203, nice: 0), at: 146))
+        XCTAssertEqual(window.push(.init(user: 52, system: 30, idle: 206, nice: 0), at: 148), 25)
+    }
+
+    func testCompleteBatteryTakesPriorityOverIncompleteDescription() {
+        let partial: [String: Any] = [kIOPSTypeKey: kIOPSInternalBatteryType, kIOPSIsPresentKey: true,
+                                      kIOPSPowerSourceStateKey: kIOPSACPowerValue]
+        let full = partial.merging([kIOPSCurrentCapacityKey: 77, kIOPSMaxCapacityKey: 100,
+                                    kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue]) { _, new in new }
+        XCTAssertEqual(VitalSampler.selectBattery([partial, full]).percent, 77)
+        XCTAssertEqual(VitalSampler.selectBattery([partial, full]).state, .discharging)
+        XCTAssertEqual(VitalSampler.selectBattery([partial]).state, .onAC)
+    }
+
+    func testBooleanCapacityIsUnavailableNotOnePercent() {
+        let malformed: [String: Any] = [kIOPSTypeKey: kIOPSInternalBatteryType,
+                                        kIOPSCurrentCapacityKey: NSNumber(value: true), kIOPSMaxCapacityKey: 100,
+                                        kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue]
+        XCTAssertNil(VitalSampler.selectBattery([malformed]).percent)
+        XCTAssertEqual(VitalSampler.selectBattery([malformed]).state, .discharging)
+    }
 }

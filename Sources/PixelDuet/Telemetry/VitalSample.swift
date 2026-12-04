@@ -16,23 +16,32 @@ struct VitalSample {
     }
 }
 
-struct CPUTicks {
+struct CPUTicks: Equatable {
     let user, system, idle, nice: UInt32
 
     func percent(since old: Self) -> Double? {
         // Each wrapping Mach tick counter must be subtracted before widening.
         let busy = UInt64(user &- old.user) + UInt64(system &- old.system) + UInt64(nice &- old.nice)
         let total = busy + UInt64(idle &- old.idle)
-        return total > 0 ? 100 * Double(busy) / Double(total) : nil
+        // Genuine counter wrapping yields small unsigned deltas. Billions of ticks over
+        // a sampling window instead indicate the counters went backwards/reset.
+        guard (1...UInt64(UInt32.max / 2)).contains(total) else { return nil }
+        return 100 * Double(busy) / Double(total)
     }
 }
 
 struct CPUWindow {
     private var last: (ticks: CPUTicks, time: TimeInterval)?
     mutating func push(_ ticks: CPUTicks?, at now: TimeInterval) -> Double? {
-        defer { last = ticks.map { ($0, now) } }
-        guard let ticks, let last, now > last.time, now - last.time <= 45 else { return nil }
-        return ticks.percent(since: last.ticks)
+        let previous = last
+        last = ticks.map { ($0, now) }
+        guard let ticks, let previous, now > previous.time, now - previous.time <= 45 else { return nil }
+        if ticks == previous.ticks {
+            // A no-progress reading must not make an old baseline look more recent.
+            last = previous
+            return nil
+        }
+        return ticks.percent(since: previous.ticks)
     }
 }
 

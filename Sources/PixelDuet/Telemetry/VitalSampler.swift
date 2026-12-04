@@ -89,15 +89,25 @@ final class VitalSampler {
 
     static func selectBattery<S: Sequence>(_ sources: S) -> BatteryReading where S.Element == [String: Any]? {
         var incomplete = false
+        var fallback: BatteryReading?
         for description in sources {
             guard let d = description, let type = d[kIOPSTypeKey] as? String else { incomplete = true; continue }
             guard type == kIOPSInternalBatteryType, d[kIOPSIsPresentKey] as? Bool != false else { continue }
             let supply = d[kIOPSPowerSourceStateKey] as? String
             let ac: Bool? = supply == kIOPSACPowerValue ? true : supply == kIOPSBatteryPowerValue ? false : nil
-            return .internalCell(current: d[kIOPSCurrentCapacityKey] as? Int, maximum: d[kIOPSMaxCapacityKey] as? Int,
-                                 charging: d[kIOPSIsChargingKey] as? Bool ?? false,
-                                 charged: d[kIOPSIsChargedKey] as? Bool ?? false, ac: ac)
+            let reading = BatteryReading.internalCell(current: integerCapacity(d[kIOPSCurrentCapacityKey]),
+                                                      maximum: integerCapacity(d[kIOPSMaxCapacityKey]),
+                                                      charging: d[kIOPSIsChargingKey] as? Bool ?? false,
+                                                      charged: d[kIOPSIsChargedKey] as? Bool ?? false, ac: ac)
+            if reading.percent != nil, reading.state != .unknown { return reading }
+            if fallback == nil || (fallback?.percent == nil && reading.percent != nil) { fallback = reading }
         }
-        return incomplete ? .unavailable : .absent
+        return fallback ?? (incomplete ? .unavailable : .absent)
+    }
+
+    private static func integerCapacity(_ value: Any?) -> Int? {
+        // Swift bridges CFBoolean true to 1. IOPS capacity requires a numeric CFNumber.
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        return number as? Int
     }
 }
