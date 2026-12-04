@@ -138,6 +138,12 @@ import Combine
             mouse(.leftMouseDown, panel, p)
             mouse(.leftMouseUp, panel, p)
         }
+        _ = desktop.perform(NSSelectorFromString("activeSpaceChanged"))
+        for i in 0..<2 {
+            let panel = pane(i)
+            let p = center(i)
+            precondition(NSWindow.windowNumber(at: p, belowWindowWithWindowNumber: 0) == panel.windowNumber)
+        }
         precondition(clicks == [0,1] && card() == nil, "idle clicks must perform actions without toggling stats")
         let fallThrough = CGPoint(x: canvas.frame.midX,y: canvas.frame.maxY - 8)
         precondition(!own.contains { $0.windowNumber == NSWindow.windowNumber(at: fallThrough, belowWindowWithWindowNumber: 0) })

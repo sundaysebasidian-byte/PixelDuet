@@ -125,6 +125,20 @@ import SpriteKit
         for panel in inputPanels { panel.orderOut(nil) }
         canvas.orderOut(nil)
     }
+    /// Re-register hit targets when WindowServer changes Spaces or displays.
+    /// Don't keep forcing them above system overlays or run a background poll.
+    func refreshInputPresentation() {
+        guard visible else { return }
+        // A live drag owns the tracking session until mouse-up; a switch can
+        // also consume that event, so only keep it while the button is held.
+        guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+        cancelGesture()
+        syncHitPanels()
+        for panel in inputPanels where panel.isVisible {
+            panel.orderFrontRegardless()
+        }
+    }
+
     func syncHitPanels() {
         let (a, b) = scene.currentHitRegions()
         update(a, b)

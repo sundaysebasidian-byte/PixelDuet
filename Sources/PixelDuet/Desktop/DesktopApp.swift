@@ -50,6 +50,7 @@ import AppKit
         nc.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         nc.addObserver(self, selector: #selector(powerModeChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         let wc = NSWorkspace.shared.notificationCenter
+        wc.addObserver(self, selector: #selector(activeSpaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         wc.addObserver(self, selector: #selector(reduceMotionChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         wc.addObserver(self, selector: #selector(screensSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
         wc.addObserver(self, selector: #selector(screensWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
@@ -73,6 +74,7 @@ import AppKit
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         userHidden = false
         refreshPresence()
+        stage.refreshInputPresentation()
         return true
     }
 
@@ -166,7 +168,8 @@ import AppKit
         let lowBattery = newestVitals.onBatteryPower && (newestVitals.battery.map { $0 <= 20 } ?? false)
         stage.scene.setEnergySaving(ProcessInfo.processInfo.isLowPowerModeEnabled || lowBattery)
     }
-    @objc private func screensChanged() { stage.validatePosition(); alignPanelIfShown() }
+    @objc private func screensChanged() { stage.validatePosition(); activeSpaceChanged() }
+    @objc private func activeSpaceChanged() { stage.refreshInputPresentation(); alignPanelIfShown() }
     @objc private func reduceMotionChanged() {
         stage.scene.setReducedMotion(manuallyReduced || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         glass?.refreshAccessibilityAppearance()
