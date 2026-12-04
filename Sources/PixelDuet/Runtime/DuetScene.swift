@@ -355,9 +355,11 @@ import AppKit
                         continue
                     }
                     body.velocity = CGVector(dx:DuetPacing.horizontal(body.velocity.dx,distance:delta,dt:dt),dy:body.velocity.dy)
-                } else if freePet != i && body.velocity.dx != 0 {
+                } else if freePet != i && !beats.isEmpty && body.velocity.dx != 0 {
+                    // A running score owns horizontal placement.
                     body.velocity = CGVector(dx:0,dy:body.velocity.dy)
                 } else if !airborne && body.velocity.dx != 0 {
+                    // Otherwise a pet bumped by a throw slides and stops by friction.
                     body.velocity = CGVector(dx:DuetPhysics.slide(body.velocity.dx,dt:dt),dy:body.velocity.dy)
                 }
             }
