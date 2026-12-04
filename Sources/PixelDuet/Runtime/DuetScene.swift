@@ -1,7 +1,6 @@
 #if os(macOS)
 import SpriteKit
 import AppKit
-import QuartzCore
 
 /// A small fixed stage; physics stays in points, but drawings snap to integer pixels.
 @MainActor final class DuetScene: SKScene {
@@ -17,10 +16,9 @@ import QuartzCore
     private var prevTime: TimeInterval?, animationTime = [0.0, 0.0]
     private var reduced = false, visible = true, ready = false, freePet: Int?, dragged: Int?
     private var saving = false, restPending = false
-    private static let breathKey = "restingBreath"
     private var dragOffset = CGPoint.zero
     private var holdRest = DuetHoldRest()
-    private var breathTask: DispatchWorkItem?, idleTask: DispatchWorkItem?, idleCycle = 0, duoCycle = 0, soloCycle = [13,13]
+    private var idleTask: DispatchWorkItem?, idleCycle = 0, duoCycle = 0, soloCycle = [13,13]
     private var latch = DuetVitalsLatch(), condition = DuetVitalsLatch.Condition.neutral
     private var latestShown = DuetVitalsLatch.Condition.neutral, lastReaction = -Double.infinity
     private var floorY: CGFloat { 4 }
@@ -31,7 +29,8 @@ import QuartzCore
     }
     override func didMove(to view: SKView) {
         super.didMove(to:view)
-        view.wantsLayer = true; view.allowsTransparency = true; backgroundColor = .clear
+        // Leave the native SpriteKit surface in charge of frame presentation.
+        view.allowsTransparency = true; backgroundColor = .clear
         if !ready {
             ready = true
             scaleMode = .resizeFill
@@ -51,7 +50,6 @@ import QuartzCore
         paint(0); notifyRects(); if visible { wake() } else { view.isPaused = true }
     }
     override func willMove(from view: SKView) {
-        cancelBreath(in: view)
         idleTask?.cancel(); idleTask = nil; prevTime = nil; super.willMove(from:view)
     }
     private func installBounds() {
@@ -74,7 +72,6 @@ import QuartzCore
     }
     private func wake() {
         restPending = false
-        cancelBreath(in: view)
         idleTask?.cancel(); idleTask = nil; settle = 0
         guard visible, let v = view else { return }
         refreshPacing()
@@ -99,26 +96,9 @@ import QuartzCore
         guard let v = view else { return }
         v.isPaused = true
         guard visible, !reduced, !saving else { return }
-        breathe()
         idleCycle = (idleCycle + 1) % 120
         let task = DispatchWorkItem { [weak self] in self?.ambient() }
-        idleTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + Double(12 + idleCycle % 9),execute:task)
-    }
-    private func breathe() {
-        guard visible, !reduced, !saving, let v = view, v.isPaused else { return }
-        // Two seconds of gentle movement, three seconds at rest. No permanent compositor
-        // animation; SpriteKit stays paused throughout both parts of the cycle.
-        let breath = CABasicAnimation(keyPath:"transform.translation.y")
-        breath.fromValue = 0; breath.toValue = 1; breath.duration = 1
-        breath.timingFunction = CAMediaTimingFunction(name:.easeInEaseOut)
-        breath.autoreverses = true
-        v.layer?.add(breath, forKey:Self.breathKey)
-        let task = DispatchWorkItem { [weak self] in self?.breathe() }
-        breathTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + 5,execute:task)
-    }
-    private func cancelBreath(in view: SKView?) {
-        breathTask?.cancel(); breathTask = nil
-        view?.layer?.removeAnimation(forKey:Self.breathKey)
+        idleTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + Double(7 + idleCycle % 4),execute:task)
     }
     private var restingPoses: [String] {
         switch condition {
@@ -128,18 +108,19 @@ import QuartzCore
         case .neutral: return ["idle","idle"]
         }
     }
-    private func ambient() {
-        guard visible, !reduced, dragged == nil else { return }
-        // Mix short facial beats and an occasional walk with the quiet resting motion.
+    func ambient() {
+        guard visible, !reduced, !saving, dragged == nil, view?.isPaused == true else { return }
+        // Short native draws between rest periods; enough time for every keyframe
+        // without asking the desktop compositor to animate the rendering surface.
         if idleCycle % 4 == 0 { triggerDuo() }
-        else { triggerSolo(pet:idleCycle % 2,index:[1,20,21,27,29,38,2,36][(idleCycle / 2) % 8]) }
+        else { triggerSolo(pet:idleCycle % 2,index:[1,20,21,27,29,38][(idleCycle / 2) % 6],duration:0.54) }
     }
     func setVisible(_ enabled: Bool) {
         guard visible != enabled else { return }
         visible = enabled
         if enabled { wake() }
         else {
-            cancelBreath(in: view); restPending = false
+            restPending = false
             idleTask?.cancel(); idleTask = nil; view?.isPaused = true; prevTime = nil
             if let i = dragged { actors[i].physicsBody?.isDynamic = true }; dragged = nil
             beats.removeAll(); goals = [nil,nil]; freePet = nil; poses = restingPoses
@@ -171,6 +152,9 @@ import QuartzCore
         triggerSolo(pet:pet,index:i)
     }
     func triggerSolo(pet: Int,index: Int) {
+        triggerSolo(pet:pet,index:index,duration:nil)
+    }
+    private func triggerSolo(pet: Int,index: Int,duration: Double?) {
         guard (0..<2).contains(pet), Self.soloNames.indices.contains(index), ready else { return }
         let fractions = actors.map { Double(($0.position.x - 32) / max(1,size.width-64)) }
         let direction = fractions[pet] < 0.50 ? 1.0 : -1.0
@@ -178,7 +162,7 @@ import QuartzCore
         let pose = Self.soloNames[index]
         cues[pet] = PetCue(pose, min(1,max(0,fractions[pet] + DuetPacing.walk(pose) * direction)),
                            pose == "jump" || pose == "pounce" ? 230 : pose == "celebrate" || pose == "prance" ? 155 : 0)
-        play([DuetBeat(pose == "blink" ? 0.45 : 1.50,cues[0],cues[1])])
+        play([DuetBeat(duration ?? (pose == "blink" ? 0.45 : 1.50),cues[0],cues[1])])
     }
     private func play(_ score: [DuetBeat]) {
         guard ready, visible, dragged == nil, !score.isEmpty else { return }
