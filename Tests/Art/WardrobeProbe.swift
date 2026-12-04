@@ -68,8 +68,8 @@ import SpriteKit
     }
 
     @MainActor private static func preview() -> Data {
-        let names = [["Original","Skipper cap","Glacier scarf","Letter satchel","Comet crown","Prism wings","Cassette headphones"],
-                     ["Original","Station cap","Berry scarf","Pocket camera","Crescent tiara","Moon moth wings","Vinyl pin"]]
+        let names = [["Original","Skipper cap","Glacier scarf","Letter satchel","Comet crown","Prism wings","Cassette headphones","Daisy crown","Chef's toque","Party hat","Flight goggles"],
+                     ["Original","Station cap","Berry scarf","Pocket camera","Crescent tiara","Moon moth wings","Vinyl pin","Clover sprout","Gingham kerchief","Ribbon bow","Aviator cap"]]
         let cell = 154, w = cell * PetOutfit.allCases.count, h = 296
         return render(w,h) { ctx in
             for (pet,k) in ["orange","cat"].enumerated() {
@@ -92,7 +92,7 @@ import SpriteKit
 
     // Native frame-zero for every shipped action in each new outfit, on both backgrounds.
     @MainActor private static func posePreview() -> Data {
-        let w = 960, h = 8*162
+        let w = 960, h = (PetSpriteArt.poseIDs.count + 4)/5*162
         return render(w,h) { ctx in
             for (i,pose) in PetSpriteArt.poseIDs.enumerated() {
                 let x = i%5*192, y = h - (i/5+1)*162
