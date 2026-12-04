@@ -314,7 +314,10 @@ import AppKit
         guard let i = dragged else { return }; dragged = nil
         let n = actors[i]; n.physicsBody?.isDynamic = true
         if reduced { n.position = CGPoint(x:n.position.x,y:restY); n.physicsBody?.velocity = .zero }
-        else { n.physicsBody?.velocity = CGVector(dx:min(260,max(-260,velocity.dx)),dy:min(280,max(-280,velocity.dy))) }
+        else {
+            let cap = DuetThrow.limit
+            n.physicsBody?.velocity = CGVector(dx:min(cap.dx,max(-cap.dx,velocity.dx)),dy:min(cap.dy,max(-cap.dy,velocity.dy)))
+        }
         poses[i] = (!reduced && n.position.y > restY+3) ? "jump" : "land"; freePet = i
         animationTime[i] = 0; wake(); paint(0)
     }
