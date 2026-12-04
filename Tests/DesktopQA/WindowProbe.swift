@@ -22,7 +22,7 @@ import Combine
         precondition(submenus.count == 6)
         let groups = submenus.prefix(3).map(\.items)
         let wardrobe = submenus[3].items.compactMap(\.submenu).map(\.items)
-        precondition(wardrobe.map(\.count) == [5,5])
+        precondition(wardrobe.map(\.count) == [7,7])
         precondition(wardrobe.allSatisfy { $0.first?.state == .on && $0.allSatisfy { $0.image != nil } })
         let scene = app.stage.scene
         scene.setVisible(true)
@@ -42,9 +42,24 @@ import Combine
         let catCamera = wardrobe[1][3]
         precondition(NSApp.sendAction(catCamera.action!, to: catCamera.target, from: catCamera))
         precondition(sprites[1].texture === PetSpriteArt.texture(character:"cat",pose:"idle",frame:0,outfit:.field))
-        precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.outfits == [.night, .field])
+        precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.outfits == [.record, .field])
         isolated.set("not-yet-known", forKey:"PixelDuet.outfit.orange")
         precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.outfits == [.original, .field])
+        // Independently persist every new pairing and verify the native checkmarks.
+        for orange in [PetOutfit.polar,.record] {
+            for cat in [PetOutfit.polar,.record] {
+                for (pet,look) in [orange,cat].enumerated() {
+                    let item = wardrobe[pet][PetOutfit.allCases.firstIndex(of:look)!]
+                    precondition(NSApp.sendAction(item.action!, to:item.target, from:item))
+                    app.menuNeedsUpdate(menu)
+                    precondition(item.state == .on && wardrobe[pet].filter { $0.state == .on }.count == 1)
+                }
+                precondition(DesktopApp(behaviorDefaults:isolated).stage.scene.outfits == [orange,cat])
+            }
+        }
+        if let i = CommandLine.arguments.firstIndex(of:"--wardrobe-capture") {
+            verifyWardrobeCanvas(app,wardrobe:wardrobe,output:URL(fileURLWithPath:CommandLine.arguments[i+1]))
+        }
         scene.setVisible(false)
         let choices = submenus[4].items
         precondition(choices.count == 3)
@@ -78,6 +93,58 @@ import Combine
         precondition(card.contentView === host)
         precondition(!card.isVisible)
         print("desktop windows: stable \(actions.count) menu actions, 20 reopens; blur off/on/off, host preserved")
+    }
+    // Captures only our own transparent native render window; never the screen or
+    // the installed app. Requires existing capture permission and an explicit directory.
+    @MainActor private static func verifyWardrobeCanvas(_ desktop:DesktopApp,wardrobe:[[NSMenuItem]],output:URL) {
+        precondition(CGPreflightScreenCaptureAccess(), "window capture not already available")
+        NSApp.setActivationPolicy(.accessory)
+        desktop.stage.show()
+        defer { desktop.stage.hide() }
+        let scene = desktop.stage.scene, canvas = scene.view!.window!
+        let frame = canvas.screen!.visibleFrame
+        canvas.setFrameOrigin(CGPoint(x:frame.minX+16,y:frame.minY+16))
+        desktop.stage.syncHitPanels()
+        scene.setBehavior(.quiet)
+        scene.setReducedMotion(true)
+        func pump(_ seconds:Double) {
+            let until = Date(timeIntervalSinceNow:seconds)
+            while Date() < until {
+                if let event = NSApp.nextEvent(matching:.any,until:until,inMode:.default,dequeue:true) {
+                    NSApp.sendEvent(event)
+                }
+            }
+        }
+        pump(1.4)
+        var halves = [Set<Data>(),Set<Data>()]
+        for look in [PetOutfit.original,.polar,.record] {
+            precondition(scene.view?.isPaused == true, "test must choose an outfit from quiet idle")
+            for pet in 0...1 {
+                let item = wardrobe[pet][PetOutfit.allCases.firstIndex(of:look)!]
+                precondition(NSApp.sendAction(item.action!,to:item.target,from:item))
+            }
+            pump(0.7)
+            precondition(scene.view?.isPaused == true, "static outfit must not keep rendering")
+            let path = output.appendingPathComponent("canvas-\(look.rawValue).png")
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath:"/usr/sbin/screencapture")
+            proc.arguments = ["-x","-o","-l",String(canvas.windowNumber),path.path]
+            try! proc.run(); proc.waitUntilExit()
+            precondition(proc.terminationStatus == 0)
+            let rep = NSBitmapImageRep(data:try! Data(contentsOf:path))!
+            let bytes = rep.bitmapData!, pixelStride = rep.bitsPerPixel/8
+            precondition(rep.pixelsWide.isMultiple(of:2) && pixelStride >= 3)
+            let span = (rep.pixelsWide/2)*pixelStride
+            for pet in 0...1 {
+                var side = Data()
+                for y in 0..<rep.pixelsHigh {
+                    side.append(bytes.advanced(by:y*rep.bytesPerRow + pet*span), count:span)
+                }
+                precondition(halves[pet].insert(side).inserted,
+                             "real native canvas for pet \(pet) did not change to \(look)")
+            }
+        }
+        print("WindowServer: captured three distinct isolated application canvases")
     }
     @MainActor private static func verifyPresence() {
         let app = DesktopApp()

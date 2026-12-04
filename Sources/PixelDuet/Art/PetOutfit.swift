@@ -2,7 +2,7 @@ import Foundation
 
 /// Stored identifiers are independent of display language and artwork colors.
 enum PetOutfit: String, CaseIterable {
-    case original, rail, winter, field, night
+    case original, rail, winter, field, night, polar, record
 
     private static let keys = ["PixelDuet.outfit.orange", "PixelDuet.outfit.cat"]
     static func load(pet: Int, from defaults: UserDefaults) -> Self {
@@ -18,15 +18,15 @@ enum PetOutfit: String, CaseIterable {
         let left = Int(rect[i]), top = Int(rect[i+1]), width = Int(rect[i+2]), height = Int(rect[i+3])
         let bottom = top + height - 1, right = left + width - 1
         let body = PetSpritePixels.colors[cat ? 8 : 3].bigEndian
-        func stamp(_ piece: PixelPatch, _ x: Int, _ y: Int) {
+        func stamp(_ piece: PixelPatch, _ x: Int, _ y: Int, flipped: Bool = false, behind: Bool = false) {
             for dot in piece.dots {
-                let px = x + dot.x, py = y + dot.y
+                let px = x + (flipped ? piece.width - 1 - dot.x : dot.x), py = y + dot.y
                 // The original click bounds include clear air above the face;
                 // never place a visible accessory beyond the stable hit region.
                 guard px >= 1, px < 31, py >= (cat ? 1 : 2), py <= 26 else { continue }
                 let j = py * PetSpritePixels.width + px
                 // Eye strokes, cheeks, paws and pose effects always stay on top.
-                if pixels[j] == 0 || pixels[j] == body { pixels[j] = dot.ink }
+                if pixels[j] == 0 || (!behind && pixels[j] == body) { pixels[j] = dot.ink }
             }
         }
         switch self {
@@ -47,6 +47,23 @@ enum PetOutfit: String, CaseIterable {
         case .night:
             let crown = cat ? PixelPatch.crescent : .comet
             stamp(crown, left + (width - crown.width)/2, top - 4)
+        case .polar:
+            // Draw wings behind the sprite. The arm, ears and tail naturally occlude
+            // the feathering as they move, without recoloring any character pixels.
+            let wing = cat ? PixelPatch.moth : .prism
+            let y = top - 1
+            stamp(wing, left - wing.width + 2, y, behind: true)
+            stamp(wing, right - 1, y, flipped: true, behind: true)
+        case .record:
+            if cat {
+                let pin = PixelPatch.vinyl
+                stamp(pin, left + (width - pin.width)/2 + 1, bottom - 3)
+            } else {
+                // Telescoping band: the two cups remain at the sides on wide poses.
+                for x in (left + 3)...(right - 3) { stamp(.headband, x, top - 2) }
+                stamp(.headphone, left - 2, top - 1)
+                stamp(.headphone, right - 3, top - 1, flipped: true)
+            }
         }
     }
 }
@@ -69,6 +86,17 @@ private struct PixelPatch {
     private static let saddle: [UInt32] = [0x563749FF,0x946149FF,0xD29B6FFF,0xFFE0A3FF]
     private static let cameraInk: [UInt32] = [0x32374EFF,0x596681FF,0x9BAFC4FF,0xC6EBF6FF]
     private static let moon: [UInt32] = [0x504563FF,0x9989BBFF,0xD2C7EBFF,0xFFF0CCFF]
+    // Polar night: arrowhead ice facets vs. the eyed, scalloped wings of a moon moth.
+    private static let fjord: [UInt32] = [0x354669FF,0x637CA9FF,0xA6D7E8FF,0xEDF9F9FF]
+    private static let frost: [UInt32] = [0x4D456BFF,0x8980B5FF,0xC1B5DFFF,0xF3E8C5FF]
+    static let prism = Self(["13......","143.....",".243....","12243...","122343..",".123343.","..122231","..132221","...1322.","....12.."],fjord)
+    static let moth  = Self(["..333...","132233..","2344332.","23432321",".2332221","..212211",".133221.",".23421..","..231...","..21...."],frost)
+    // Record shop: metal yoke and padded copper drivers; a notched midnight
+    // record with its own cream label, steel-blue grooves and silver spindle.
+    private static let stereo: [UInt32] = [0x333044FF,0x72586AFF,0xDA926AFF,0xF9DEABFF]
+    static let headphone = Self(["....22","...21.","..21..",".112..","13321.","14321.","13321.",".112.."],stereo)
+    static let headband = Self(["3","1"],stereo)
+    static let vinyl = Self(["..1111..",".133221.","13211121","12144311","11143221",".121121.","..1111.."],[0x343447FF,0x586580FF,0x9BB9CAFF,0xF3D498FF])
     static let skipper = Self(["...333333...",".3333333333.",".3333343333.","..111111111.","111111111..."],marine)
     static let station = Self(["...222222...",".2223332222.",".2222422222.","..111111111.","...111111111"],marine)
     static let glacier = Self([".2233422334223.", "122334223342231", ".1111111111332.", ".........2332..", ".........3311..", "........232...."],ice)
