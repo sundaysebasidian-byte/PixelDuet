@@ -60,7 +60,7 @@ PY
   notarize)
     preflight
     app="$2"; stage="$3"
-    codesign --verify --strict --deep --test-requirement="$requirement" "$app"
+    codesign --verify --strict --deep -R "=$requirement" "$app"
     ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/NotarizationInput.zip"
     xcrun notarytool submit "$stage/NotarizationInput.zip" --keychain-profile "$PIXEL_NOTARY_PROFILE" --wait --output-format json > "$stage/notary.json"
     [[ "$(plutil -extract status raw "$stage/notary.json")" == Accepted ]]
