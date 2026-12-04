@@ -131,9 +131,28 @@ import SpriteKit
         canvas.contentView = renderer
     }
 
+    private var isPresentedForRendering: Bool {
+        visible && canvas.isVisible && canvas.screen != nil && canvas.isOnActiveSpace
+    }
+
+    private func canRecoverRenderSurface() -> Bool {
+        if canvas.occlusionState.contains(.visible) { return true }
+        // On some displays a transparent panel reports itself occluded while
+        // its sprites still render and the pet windows are still mouse targets.
+        // A real cover over both pets is a reason not to renew their surface.
+        let ownHitWindows = inputPanels.filter(\.isVisible).map(\.windowNumber)
+        return inputPanels.contains { panel in
+            let frame = panel.frame
+            return panel.isVisible && ownHitWindows.contains(NSWindow.windowNumber(
+                at: CGPoint(x: frame.midX, y: frame.midY), belowWindowWithWindowNumber: 0))
+        }
+    }
+
     private func updateRenderCheck(_ requested: Bool) {
         guard !replacingRenderer else { return }
-        guard requested, visible, canvas.occlusionState.contains(.visible) else {
+        // The window's Space can still be settling in the same callback that
+        // orders it in. Check that state at the deadline, not before queueing.
+        guard requested, visible else {
             renderCheck?.cancel()
             renderCheck = nil
             return
@@ -146,8 +165,7 @@ import SpriteKit
         let check = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.renderCheck = nil
-            guard self.visible, self.canvas.occlusionState.contains(.visible),
-                  self.scene.awaitingFrames else { return }
+            guard self.isPresentedForRendering, self.scene.awaitingFrames else { return }
             if self.scene.completedFrames != completed {
                 self.checkRenderProgress(after: self.scene.completedFrames)
                 return
@@ -155,6 +173,7 @@ import SpriteKit
             // A visible, requested SpriteKit surface can stop supplying frames after
             // its display link is lost. Exchange the view once, keeping the score,
             // bodies, outfits, and both WindowServer hit targets.
+            guard self.canRecoverRenderSurface() else { return }
             self.replacingRenderer = true
             let next = SKView(frame: self.view.frame)
             self.view.presentScene(nil)
@@ -178,6 +197,7 @@ import SpriteKit
         scene.setVisible(true)
         canvas.orderFrontRegardless()
         syncHitPanels()
+        updateRenderCheck(scene.awaitingFrames)
     }
     func hide() {
         guard visible else { return }
@@ -217,6 +237,7 @@ import SpriteKit
         canvas.orderFrontRegardless()
         syncHitPanels()
         for panel in inputPanels where panel.isVisible { panel.orderFrontRegardless() }
+        updateRenderCheck(scene.awaitingFrames)
     }
 
     func isPointerOverPet(_ pet: Int, at location: CGPoint = NSEvent.mouseLocation) -> Bool {

@@ -147,6 +147,45 @@ import SpriteKit
         pump(1.0)
         precondition(scene.view === recoveredView && scene.completedFrames == restCount,
                      "recovery must not replace a healthy, intentionally sleeping renderer")
+        // Secondary displays can legitimately report a non-visible occlusion
+        // state for a transparent stage which is visible, animating and hit-testable.
+        // Test that an injected stall here still recovers, and that a truly
+        // covered or explicitly hidden stage does not renew its renderer.
+        let external = NSScreen.screens.dropFirst().first?.visibleFrame ?? work
+        canvas.setFrameOrigin(CGPoint(x: external.midX - canvas.frame.width / 2, y: external.minY + 105))
+        stage.syncHitPanels()
+        pump(0.25)
+        precondition(canvas.isVisible && canvas.isOnActiveSpace)
+        let extView = scene.view!
+        extView.delegate = blocked
+        let extFrames = scene.completedFrames
+        let extOcclusion = canvas.occlusionState.contains(.visible)
+        scene.triggerDuo(index: 1)
+        pump(1.45)
+        precondition(scene.view !== extView && scene.completedFrames > extFrames + 2,
+                     "a current-Space stage with native hit targets must recover even when reported occluded")
+        print("renderer on another display: recovered after forced frame loss; occlusionVisible=\(extOcclusion)")
+        pump(3.5)
+
+        let cover = NSPanel(contentRect: canvas.frame, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        cover.isReleasedWhenClosed = false
+        cover.backgroundColor = .black
+        cover.level = NSWindow.Level(canvas.level.rawValue + 1)
+        cover.orderFrontRegardless()
+        pump(0.20)
+        precondition((0..<2).allSatisfy { hitWindow(stage.anchor(for: $0)) == cover.windowNumber })
+        let coveredView = scene.view!
+        coveredView.delegate = blocked
+        scene.triggerDuo(index: 1)
+        pump(1.05)
+        precondition(scene.view === coveredView, "a real cover over the scene must not cause unnecessary renderer renewal")
+        stage.hide()
+        cover.orderOut(nil)
+        pump(1.05)
+        precondition(scene.view === coveredView && !stage.visible,
+                     "a deliberately hidden stage must not renew the renderer")
+        print("renderer does not renew under a real opaque cover or after explicit hide")
         withExtendedLifetime(blocked) {}
         print("renderer: deliberate native frame loss heals once, keeping scene and input; healthy idle stays inactive")
     }

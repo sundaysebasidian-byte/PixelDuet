@@ -19,6 +19,39 @@ import CryptoKit
         return SHA256.hash(data: Data(bytes: bytes, count: image.bytesPerRow * image.pixelsHigh))
     }
 
+    private enum HitKind: String {
+        case ownProxy, externalCover, ownCover, delayedGeometry, bypassedOwnProxy, absentProxy, noHit, indeterminate
+        var explained: Bool { self == .ownProxy || self == .externalCover }
+    }
+
+    /// Quartz coordinates originate at the top-left of the primary display.
+    /// Log only order, layers and dimensions, never outside window IDs or names.
+    @MainActor private static func classify(_ hit: Int, point: CGPoint, proxy: NSWindow) -> (HitKind, String) {
+        let origin = NSScreen.screens[0].frame
+        let loc = CGPoint(x: point.x - origin.minX, y: origin.maxY - point.y)
+        let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        func matching(_ id: Int) -> (order: Int, layer: Int, bounds: CGRect, sameProcess: Bool)? {
+            for (index, row) in raw.enumerated() where row[kCGWindowNumber as String] as? Int == id {
+                guard let layer = row[kCGWindowLayer as String] as? Int,
+                      let data = row[kCGWindowBounds as String] as? NSDictionary,
+                      let bounds = CGRect(dictionaryRepresentation: data) else { return nil }
+                return (index, layer, bounds, row[kCGWindowOwnerPID as String] as? Int == Int(getpid()))
+            }
+            return nil
+        }
+        guard let ours = matching(proxy.windowNumber) else { return (.absentProxy, "own proxy missing from on-screen stack") }
+        let own = "proxy order=\(ours.order) layer=\(ours.layer) ignoresMouse=\(proxy.ignoresMouseEvents)"
+        guard ours.bounds.contains(loc) else { return (.delayedGeometry, "\(own): Quartz still outside current target") }
+        guard hit > 0 else { return (.noHit, own) }
+        guard let actual = matching(hit), actual.bounds.contains(loc) else { return (.indeterminate, own) }
+        let actualGeometry = "hit order=\(actual.order) layer=\(actual.layer) size=\(Int(actual.bounds.width))×\(Int(actual.bounds.height))"
+        if actual.order < ours.order {
+            return (actual.sameProcess ? .ownCover : .externalCover, "\(own); \(actualGeometry)")
+        }
+        return (.bypassedOwnProxy, "\(own); \(actualGeometry)")
+    }
+
     @MainActor static func main() {
         setbuf(stdout,nil)
         let sys = NSApplication.shared
@@ -43,17 +76,26 @@ import CryptoKit
         desktop.stage.onClick = { pet in clicks += 1; scene.triggerSolo(pet:pet,index:8) }
         desktop.stage.show()
         let canvas = scene.view!.window!
-        let screen = canvas.screen!.visibleFrame
-        let offsetX = CommandLine.arguments.contains("--right-stage")
-            ? screen.maxX - canvas.frame.width - 24 : screen.minX + 24
-        canvas.setFrameOrigin(CGPoint(x: offsetX, y: screen.minY + 17))
+        let args = CommandLine.arguments
+        let useRecordedScreen = args.contains("--recorded-stage")
+        let recordedAnchor = CGPoint(x: 953, y: 1089)
+        let display = useRecordedScreen
+            ? NSScreen.screens.first { $0.frame.contains(recordedAnchor) } ?? canvas.screen!
+            : canvas.screen!
+        let screen = display.visibleFrame
+        let offsetX = useRecordedScreen ? screen.midX - canvas.frame.width / 2
+            : args.contains("--right-stage") ? screen.maxX - canvas.frame.width - 24 : screen.minX + 24
+        canvas.setFrameOrigin(CGPoint(x: offsetX, y: screen.minY + (useRecordedScreen ? 105 : 17)))
         stage.syncHitPanels()
+        let ownProxies = (0..<2).map { pet in NSApp.windows.first {
+            $0.isVisible && $0.frame == stage.anchor(for: pet) && $0 != canvas
+        }! }
+        emit("test display scale=\(canvas.backingScaleFactor), canvas=\(canvas.frame)")
         scene.setBehavior(.playful)
         var starts = 0, restored = 0, previousView = scene.view
         var transitions = 0, maxFrameGap = 0.0, lastActiveTime = now()
         var previousCompleted = scene.completedFrames, lastWarning = now()
         var minFootprint = UInt64.max, maxFootprint: UInt64 = 0
-        let args = CommandLine.arguments
         let noInteractions = args.contains("--ambient-only")
         let explicitSaving = args.contains("--cycle-power")
         let observePixels = args.contains("--pixels")
@@ -94,6 +136,39 @@ import CryptoKit
             return result == KERN_SUCCESS ? info.phys_footprint : 0
         }
         minFootprint = peakMemory()
+        var counts = [HitKind: Int]()
+        var unexplainedSince = [TimeInterval?](repeating: nil, count: 2)
+        var longestUnexplained = 0.0
+        func hitInfo(_ pet: Int) -> (point: CGPoint, hit: Int) {
+            let frame = stage.anchor(for: pet)
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            return (point, NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0))
+        }
+        func checkHits() {
+            for pet in 0..<2 {
+                let info = hitInfo(pet)
+                let accepted = ownProxies.contains { $0.windowNumber == info.hit }
+                let evidence = accepted ? (.ownProxy, "") : classify(info.hit, point: info.point, proxy: ownProxies[pet])
+                counts[evidence.0, default: 0] += 1
+                if evidence.0.explained {
+                    if evidence.0 == .externalCover, counts[.externalCover, default: 0] < 8 {
+                        emit("external cover pet=\(pet): \(evidence.1)")
+                    }
+                    if let start = unexplainedSince[pet] {
+                        longestUnexplained = max(longestUnexplained, now() - start)
+                    }
+                    unexplainedSince[pet] = nil
+                } else {
+                    lost += 1
+                    if unexplainedSince[pet] == nil {
+                        unexplainedSince[pet] = now()
+                        emit("unexplained hit pet=\(pet) \(evidence.0.rawValue) at \(info.point): \(evidence.1)")
+                    }
+                    precondition(now() - unexplainedSince[pet]! < 0.44,
+                                 "consecutive unexplained hit loss: \(evidence.0.rawValue) \(evidence.1)")
+                }
+            }
+        }
         let timer = Timer(timeInterval:0.15,repeats:true) { timer in
             MainActor.assumeIsolated {
                 watchPixels()
@@ -105,6 +180,7 @@ import CryptoKit
                 }
                 if !saving { precondition(now() - lastActiveTime < 22, "render callback unexpectedly stopped") }
                 if previousView !== scene.view { restored += 1; previousView = scene.view }
+                if stage.visible { checkHits() }
                 guard scene.view!.isPaused == false else {
                     if now() - lastActiveTime > 11 && now() - lastWarning > 3 && !explicitSaving {
                         lastWarning = now()
@@ -129,18 +205,7 @@ import CryptoKit
                 }
                 let mem = peakMemory()
                 if mem > 0 { minFootprint = min(minFootprint, mem); maxFootprint = max(maxFootprint, mem) }
-                let rect = stage.anchor(for:0)
                 let pos = scene.children[0].position
-                let center = CGPoint(x:rect.midX,y:rect.midY)
-                let target = NSApp.windows.first { $0.frame == rect }
-                if let target {
-                    let hit = NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0)
-                    let otherHit = NSApp.windows.first { $0.isVisible && $0.frame == stage.anchor(for: 1) }
-                    if hit != target.windowNumber && hit != otherHit?.windowNumber {
-                        lost += 1
-                        if lost < 9 { emit("hit lost pos=\(pos), frame=\(rect)") }
-                    }
-                }
                 if let previous, previous != pos.x { motions += 1; staleRun = 0 } else { staleRun += 1; staleWorst = max(staleWorst,staleRun) }
                 previous = pos.x; count += 1
                 if count % 75 == 0 { emit("state frames=\(count) moving=\(motions) idle samples=\(waits) hit lost=\(lost)") }
@@ -197,32 +262,102 @@ import CryptoKit
             scene.setBehavior(.quiet)
             pump(4.5)
             precondition(scene.view?.isPaused == true)
-            guard let resting = capture(windowID) else { fatalError("final resting canvas missing") }
+            // Use the same stand-alone capture queue as the soak. Running
+            // screencapture.waitUntilExit() on AppKit's thread starves the
+            // renderer we are trying to observe and obscures failure diagnosis.
+            func terminalCapture(until deadline: TimeInterval) -> SHA256.Digest? {
+                var completed = false
+                var pixels: SHA256.Digest?
+                pixelQueue.async {
+                    let result = capture(windowID)
+                    DispatchQueue.main.async {
+                        pixels = result
+                        completed = true
+                    }
+                }
+                while !completed && now() < deadline { pump(0.02) }
+                return pixels
+            }
+            guard let resting = terminalCapture(until: now() + 0.8) else {
+                fatalError("final resting canvas missing")
+            }
             let menu = NSMenu()
             desktop.menuNeedsUpdate(menu)
             let duets = menu.items.compactMap(\.submenu).first {
                 ($0.items.first?.representedObject as? [Int])?.first == 2
             }!
+            let echo = duets.item(at: 1)!
+            precondition(echo.isEnabled && echo.target === desktop && echo.action != nil)
+            let before = scene.completedFrames
+            let originalView = scene.view
             duets.performActionForItem(at: 1)
+            precondition(scene.awaitingFrames && scene.view?.isPaused == false,
+                         "the native menu did not start rendering the requested duet")
             var changed = Set<SHA256.Digest>()
-            for _ in 0..<12 where changed.count < 2 {
-                pump(0.15)
-                if let frame = capture(windowID), frame != resting { changed.insert(frame) }
+            var captureOK = 0, unchanged = 0, missed = 0
+            let deadline = now() + 2.5
+            for _ in 0..<12 where changed.count < 2 && now() < deadline {
+                pump(0.12)
+                guard let frame = terminalCapture(until: min(deadline, now() + 0.55)) else { missed += 1; continue }
+                captureOK += 1
+                if frame == resting { unchanged += 1 } else { changed.insert(frame) }
             }
-            precondition(changed.count >= 2, "after soak, a native menu action must visibly advance through multiple frames")
-            let from = CGPoint(x: stage.anchor(for: 0).midX, y: stage.anchor(for: 0).midY)
-            let local = NSApp.windows.first { $0.isVisible && $0.frame == stage.anchor(for: 0) }!
+            let made = scene.completedFrames - before
+            emit("terminal action: native frames=\(made), valid captures=\(captureOK), unchanged=\(unchanged), missing=\(missed), distinct new pixels=\(changed.count), renderer replaced=\(scene.view !== originalView), occlusionVisible=\(canvas.occlusionState.contains(.visible))")
+            precondition(made > 2 && changed.count >= 2, "after soak, a native menu action must visibly advance through multiple frames")
+            func awaitOwn(_ pet: Int) -> (NSWindow, CGPoint) {
+                // AppKit reports the new frame immediately. WindowServer confirms
+                // only after the caller yields to the display server.
+                let end = now() + 0.20
+                var consecutive = 0
+                repeat {
+                    let info = hitInfo(pet)
+                    if ownProxies[pet].isVisible &&
+                        info.hit == ownProxies[pet].windowNumber {
+                        consecutive += 1
+                        if consecutive == 2 { return (ownProxies[pet], info.point) }
+                    } else { consecutive = 0 }
+                    pump(0.02)
+                } while now() < end
+                let missed = hitInfo(pet)
+                let evidence = classify(missed.hit, point: missed.point, proxy: ownProxies[pet])
+                fatalError("pet \(pet) did not converge to own hit: \(evidence.0.rawValue) \(evidence.1)")
+            }
+            let (local, from) = awaitOwn(0)
             let x = from.x > screen.midX ? -32.0 : 32.0
             let to = CGPoint(x: from.x + x, y: from.y + 32)
             let origin = canvas.frame.origin
             mouse(.leftMouseDown, local, from); mouse(.leftMouseDragged, local, to); mouse(.leftMouseUp, local, to)
             precondition(canvas.frame.origin == CGPoint(x: origin.x + x, y: origin.y + 32),
                          "after soak, the visible pet no longer moves with an ordinary drag")
+            for pet in 0..<2 {
+                let (target, point) = awaitOwn(pet)
+                let priorClicks = clicks
+                mouse(.leftMouseDown, target, point)
+                mouse(.leftMouseUp, target, point)
+                precondition(clicks == priorClicks + 1, "a visually present pet must accept its own click")
+                let (dragWindow, dragStart) = awaitOwn(pet)
+                let dragEnd = CGPoint(x: dragStart.x + 18, y: dragStart.y + 12)
+                let old = canvas.frame.origin
+                mouse(.leftMouseDown, dragWindow, dragStart)
+                mouse(.leftMouseDragged, dragWindow, dragEnd)
+                mouse(.leftMouseUp, dragWindow, dragEnd)
+                precondition(canvas.frame.origin == CGPoint(x: old.x + 18, y: old.y + 12),
+                             "visually present pet could not move by own drag")
+                _ = awaitOwn(pet)
+            }
+            emit("both independent WindowServer proxy hits, primary clicks and stage drags verified")
             emit("WindowServer samples=\(pixelReads) changes=\(pixelChanges) captureFailures=\(captureFailures) maxPixelGap=\(maxPixelGap)s; final menu changed at least two frames, native drag moved 32pt")
         }
         stage.hide()
         defaults.removePersistentDomain(forName:suite)
         emit("done: updates=\(count) moving=\(motions) idle=\(waits) mismatch=\(lost) clicks=\(clicks) interactions=\(crossed) max stationary burst=\(staleWorst) bursts=\(starts) estimated max gap=\(maxFrameGap)s replaced view=\(restored) memory MiB=\(minFootprint/1_048_576)…\(maxFootprint/1_048_576)")
-        precondition(count > 0 && motions > 0 && waits > 0 && lost == 0)
+        emit("hit classes=\(counts.map { "\($0.key.rawValue)=\($0.value)" }.sorted().joined(separator: ",")); longest recovered unexplained sample=\(longestUnexplained)s")
+        precondition(count > 0 && motions > 0 && waits > 0 && counts[.ownProxy, default: 0] > 100)
+        precondition(unexplainedSince.allSatisfy { $0 == nil }, "unexplained hit gap still present at end of test")
+        // A brief and measured late server frame is classified, not unexplained.
+        // Do not otherwise turn unknown, missing or bypassed proxies into a pass.
+        let unknown = counts.filter { !$0.key.explained && $0.key != .delayedGeometry }.values.reduce(0, +)
+        precondition(unknown == 0, "isolated unexplained hits must be investigated before acceptance")
     }
 }
