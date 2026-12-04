@@ -112,6 +112,10 @@ struct VitalsCard: View {
     private let closeVitals: () -> Void
     private let host: NSHostingView<VitalsCard>
     private var solidBackdrop: Bool?
+    var onHover: ((Bool) -> Void)?
+    private var hoverTracking: NSTrackingArea?
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     override func cancelOperation(_ sender: Any?) { closeVitals() }
@@ -144,6 +148,13 @@ struct VitalsCard: View {
     func applyBackdrop(solid: Bool) {
         guard solidBackdrop != solid else { return }
         solidBackdrop = solid
+        if let hoverTracking { contentView?.removeTrackingArea(hoverTracking) }
+        defer {
+            let tracking = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                          owner: self, userInfo: nil)
+            hoverTracking = tracking
+            contentView?.addTrackingArea(tracking)
+        }
         host.removeFromSuperview()
         host.frame = NSRect(origin: .zero, size: Self.cardSize)
         if solid {

@@ -14,6 +14,10 @@ import AppKit
     private var userHidden = false
     private var activePet = 0
     private var restorePanel = false
+    private var panelPinned = false
+    private var hoveredPet: Int?
+    private var hoveringVitals = false
+    private var hoverWork: DispatchWorkItem?
     var onSamplerState: ((Bool, Bool) -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -31,6 +35,8 @@ import AppKit
         item.menu = makeMenu()
         stage.onClick = { [weak self] pet in self?.click(pet: pet) }
         stage.onMove = { [weak self] in self?.alignPanelIfShown() }
+        stage.onHover = { [weak self] pet, inside in self?.hover(pet: pet, inside: inside) }
+        stage.onDragStarted = { [weak self] in self?.didStartDrag() }
         stage.installContextMenus(makeMenu)
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -50,6 +56,7 @@ import AppKit
         onSamplerState?(false, false)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
+        hoverWork?.cancel()
         stage.hide()
         if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
     }
@@ -74,7 +81,11 @@ import AppKit
             if restorePanel { restorePanel = false; showPanel() }
             else { onSamplerState?(true, false) }
         } else {
-            restorePanel = !userHidden && panelVisible
+            restorePanel = !userHidden && panelVisible && panelPinned
+            hoverWork?.cancel()
+            hoveredPet = nil
+            hoveringVitals = false
+            panelPinned = false
             stage.hide()
             glass?.orderOut(nil)
             glass = nil  // Drop hosting and blur layers while the whole stage is hidden.
@@ -82,26 +93,64 @@ import AppKit
         }
     }
     private func click(pet: Int) {
-        activePet = pet
         stage.scene.triggerSolo(pet: pet)
-        if panelVisible { closePanel() } else { showPanel() }
     }
-    private func showPanel() {
+    private func hover(pet: Int, inside: Bool) {
+        if inside { hoveredPet = pet }
+        else if hoveredPet == pet { hoveredPet = nil }
+        updateHover()
+    }
+    private func didStartDrag() {
+        hoveredPet = nil
+        hoveringVitals = false
+        if !panelPinned { closePanel() }
+    }
+    private func updateHover() {
+        hoverWork?.cancel()
+        guard stage.visible, !panelPinned else { return }
+        let delay = hoveredPet == nil ? 0.24 : 0.16
+        let task = DispatchWorkItem { [weak self] in
+            guard let self, self.stage.visible, !self.panelPinned else { return }
+            if let pet = self.hoveredPet {
+                self.activePet = pet
+                self.showPanel(pinned: false)
+            } else if !self.hoveringVitals {
+                self.closePanel()
+            }
+        }
+        hoverWork = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: task)
+    }
+    private func showPanel(pinned: Bool = true) {
         if userHidden { userHidden = false; refreshPresence() }
         guard stage.visible else { return }
         if glass == nil {
-            glass = GlassVitalsWindow(state: presentation) { [weak self] in self?.closePanel() }
+            let window = GlassVitalsWindow(state: presentation) { [weak self] in self?.closePanel() }
+            window.onHover = { [weak self] inside in
+                self?.hoveringVitals = inside
+                self?.updateHover()
+            }
+            glass = window
         }
+        panelPinned = pinned
+        let wasVisible = panelVisible
+        let anchor = stage.anchor(for: activePet)
         presentation.accept(newestVitals)
-        glass?.show(near: stage.anchor(for: activePet), in: stage.usableScreen)
-        onSamplerState?(true, true)
+        glass?.show(near: anchor, in: stage.usableScreen(near: NSPoint(x: anchor.midX, y: anchor.midY)))
+        if !wasVisible { onSamplerState?(true, true) }
     }
     private func closePanel() {
+        hoverWork?.cancel()
+        hoveringVitals = false
+        panelPinned = false
+        guard panelVisible else { return }
         glass?.orderOut(nil)
         onSamplerState?(stage.visible, false)
     }
     private func alignPanelIfShown() {
-        if panelVisible { glass?.align(near: stage.anchor(for: activePet), in: stage.usableScreen) }
+        guard panelVisible else { return }
+        let anchor = stage.anchor(for: activePet)
+        glass?.align(near: anchor, in: stage.usableScreen(near: NSPoint(x: anchor.midX, y: anchor.midY)))
     }
     @objc private func powerModeChanged() {
         let lowBattery = newestVitals.onBatteryPower && (newestVitals.battery.map { $0 <= 20 } ?? false)
