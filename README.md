@@ -2,18 +2,23 @@
 
 ![Pixel Duet: the orange companion and the lavender cat](Tests/Art/resting-pair.png)
 
-Two pixel pets live on your Mac desktop. Click either pet to see a reaction
-and open the translucent Mac vitals card. Drag a pet to move it, or Option-drag
-to move both to another part of the desktop. The paw icon opens their menu.
+Two pixel pets live on your Mac desktop. Hover over a pet to see Mac vitals,
+or click it to change its action. Drag either pet to move the pair around the
+desktop and between displays. Option-drag moves one pet within the pair's play
+area. The paw icon opens their menu.
 
-- **40 solo moves per pet, 36 duets.** Pick a move from the menu or let them
-  move on their own. Reduce Motion is available in the menu and follows macOS.
-- **Mac vitals stay local.** CPU is system-wide busy time over a sample window.
-  Memory is a physical-use estimate, not memory pressure. Battery uses the
-  Mac's internal battery reading. Unavailable readings are not shown as zero.
+- **40 solo moves per pet, 36 duets.** Choose a move directly or set their
+  activity to Balanced, Quiet, or Playful. Reduce Motion follows macOS and can
+  also be enabled in the menu.
+- **Mac vitals stay local.** CPU shows system-wide activity, memory estimates
+  physical use, and battery comes from the Mac's internal battery. Missing
+  readings aren't shown as zero.
 - **Native desktop behavior.** SpriteKit handles movement. The vitals card
   uses system glass when available and native vibrancy otherwise.
-- No account, network requests, telemetry upload or Accessibility permission.
+- **Optional update checks.** The paw menu checks GitHub for new versions and
+  can open the official release page. It never downloads or installs an update
+  automatically. No account, telemetry, or Accessibility permission is required.
+  See [how update checks work](docs/update-discovery.md).
 
 [Download the Apple Silicon preview](https://github.com/sundaysebasidian-byte/PixelDuet/releases)
 for macOS 14 or later. The preview is ad-hoc signed and not notarized.
