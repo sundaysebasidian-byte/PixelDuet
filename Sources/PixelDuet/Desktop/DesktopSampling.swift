@@ -7,7 +7,8 @@ private actor SamplingSource {
     private var generation: UInt64 = 0
     private var lastRead = -Double.infinity
     private var last: DisplayVitals?
-    func next(session: UInt64) -> DisplayVitals {
+    func next(session: UInt64) -> DisplayVitals? {
+        guard !Task.isCancelled else { return nil }
         let time = ProcessInfo.processInfo.systemUptime
         if generation != session || sampler == nil {
             generation = session
@@ -16,7 +17,7 @@ private actor SamplingSource {
             lastRead = -.infinity
         }
         if time - lastRead < 0.65, let last { return last }
-        guard let sampler else { return DisplayVitals() }
+        guard let sampler else { return nil }
         let sample = sampler.sample()
         let caption: String?
         switch sample.batteryState {
@@ -38,8 +39,11 @@ private actor SamplingSource {
     private var enabled = false
     private var expanded = false
     private var generation: UInt64 = 0
+    private var hasCPUReading = false
     private let receive: (DisplayVitals) -> Void
     init(receive: @escaping (DisplayVitals) -> Void) { self.receive = receive }
+    deinit { loop?.cancel() }
+
     func set(enabled next: Bool, expanded panel: Bool) {
         guard next != enabled || panel != expanded else { return }
         let wasActive = enabled
@@ -47,16 +51,22 @@ private actor SamplingSource {
         expanded = panel
         loop?.cancel()
         loop = nil
-        guard next else { return }
+        guard next else { hasCPUReading = false; return }
         if !wasActive { generation &+= 1 }
+        let deferOnCollapse = wasActive && !panel && hasCPUReading
         let session = generation
         let interval: Duration = panel ? .seconds(2) : .seconds(12)
         let source = self.source
         loop = Task { [weak self] in
+            // Closing the card does not need another read or rendering callback.
+            if deferOnCollapse {
+                do { try await Task.sleep(for: interval, tolerance: .seconds(1)) }
+                catch { return }
+            }
             var first = true
             while !Task.isCancelled {
-                let result = await source.next(session: session)
-                guard !Task.isCancelled else { return }
+                guard let result = await source.next(session: session), !Task.isCancelled else { return }
+                if result.cpu != nil { self?.hasCPUReading = true }
                 self?.receive(result)
                 // The first Mach sample establishes a baseline. Do not leave CPU blank
                 // until the full 12-second background interval; allow normal polls to coalesce.
