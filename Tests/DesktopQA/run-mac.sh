@@ -24,6 +24,13 @@ case " $* " in
 esac
 
 case " $* " in
+  *" --input "*)
+    swiftc -j 2 -target "$(uname -m)-apple-macosx14.0" -parse-as-library $(find Sources/PixelDuet -name '*.swift' ! -name main.swift) Tests/DesktopQA/InputProbe.swift -o "$tmp/input"
+    "$tmp/input"
+    ;;
+esac
+
+case " $* " in
   *" --soak "*)
     swiftc -j 2 -target "$(uname -m)-apple-macosx14.0" -parse-as-library $(find Sources/PixelDuet -name '*.swift' ! -name main.swift) Tests/DesktopQA/NativeSoak.swift -o "$tmp/soak"
     "$tmp/soak" "${PIXEL_DUET_SOAK_SECONDS:-120}" "$@"
