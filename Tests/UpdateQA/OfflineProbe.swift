@@ -1,0 +1,125 @@
+import CryptoKit
+import Foundation
+import AppKit
+
+enum DuetCopy { static func pick(_ english: String, _ chinese: String) -> String { english } }
+
+@main struct UpdateProbe {
+    // RFC 8032 test vector #1. Public fixture only; never accepted by or stored in a production app.
+    static let key: Curve25519.Signing.PrivateKey = {
+        let hex = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+        let bytes = stride(from: 0, to: hex.count, by: 2).map {
+            let i = hex.index(hex.startIndex, offsetBy: $0)
+            return UInt8(hex[i..<hex.index(i, offsetBy: 2)], radix: 16)!
+        }
+        return try! Curve25519.Signing.PrivateKey(rawRepresentation: Data(bytes))
+    }()
+    static let download = URL(string: "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/v0.1.4/Pixel-Duet-macOS.zip")!
+    static let archive = Data([0x50, 0x4b, 0x03, 0x04]) + Data("fixture only; intentionally not an executable".utf8)
+    static let metadata: [String: Any] = [
+        "CFBundleIdentifier": PixelUpdateTrust.bundleID, "CFBundleVersion":"4",
+        "CFBundleShortVersionString":"0.1.3", "PixelUpdateTeamIdentifier":"1234567890",
+        "SUFeedURL":PixelUpdateTrust.feedURL.absoluteString, "SURequireSignedFeed":true,
+        "SUVerifyUpdateBeforeExtraction":true, "SUSignedFeedFailureExpirationInterval":0,
+        "SUAllowsAutomaticUpdates":false, "SUAutomaticallyUpdate":false, "SUEnableAutomaticChecks":false,
+        "SUEnableSystemProfiling":false, "SUPublicEDKey":key.publicKey.rawRepresentation.base64EncodedString()
+    ]
+    static func rss(url: URL = download, build: String = "5", version: String = "0.1.4") throws -> Data {
+        let signature = try key.signature(for: archive).base64EncodedString()
+        return Data("""
+            <?xml version="1.0" encoding="utf-8"?>
+            <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel><title>Pixel Duet</title><item><title>Pixel Duet \(version)</title>
+            <sparkle:version>\(build)</sparkle:version><sparkle:shortVersionString>\(version)</sparkle:shortVersionString>
+            <enclosure type="application/octet-stream" sparkle:installationType="application" url="\(url.absoluteString)" length="\(archive.count)" sparkle:edSignature="\(signature)"/>
+            </item></channel></rss>
+            """.utf8)
+    }
+    static func sign(_ feed: Data) throws -> Data {
+        let signature = try key.signature(for: feed).base64EncodedString()
+        return feed + Data("<!-- sparkle-signatures:\nedSignature: \(signature)\nlength: \(feed.count)\n-->\n".utf8)
+    }
+    static func reject(_ message: String, block: () throws -> Void) {
+        do { try block(); fatalError("Unexpected acceptance: \(message)") }
+        catch { print("PASS \(message)") }
+    }
+    static func main() async throws {
+        let trust = PixelUpdateTrust(info: metadata)!
+        precondition(PixelUpdateTrust.production() == nil, "Test harness must never enable production updates")
+        var badInfo = metadata
+        badInfo["SUAllowsAutomaticUpdates"] = true
+        precondition(PixelUpdateTrust(info: badInfo) == nil)
+        badInfo = metadata
+        badInfo["SUFeedURL"] = "https://example.org/appcast.xml"
+        precondition(PixelUpdateTrust(info: badInfo) == nil)
+        print("PASS fail-closed registration, no automatic Sparkle installer defaults")
+
+        let feed = try sign(rss())
+        let release = try trust.release(in: feed)!
+        precondition(release.url == download)
+        let staged = try trust.stage(feed: feed, release: release, archive: archive)
+        precondition(staged.feed == feed && staged.archive == archive)
+        print("PASS trusted appcast and original archive staged byte-for-byte, correct version/build")
+
+        reject("unsigned appcast") { _ = try trust.release(in: rss()) }
+        var modified = feed
+        modified[15] ^= 1
+        reject("altered signed appcast") { _ = try trust.release(in: modified) }
+        var different = archive
+        different[different.count - 1] ^= 1
+        reject("altered same-length ZIP") { _ = try trust.stage(feed: feed, release: release, archive: different) }
+        reject("valid signature but third-party asset URL") {
+            _ = try trust.release(in: sign(rss(url: URL(string: "https://example.org/Pixel-Duet-macOS.zip")!)))
+        }
+        reject("valid signature but incorrect byte count") {
+            let invalid = try sign(rss().replacing(Data("length=\"\(archive.count)\"".utf8), with: Data("length=\"1\"".utf8)))
+            _ = try trust.stage(feed: invalid, release: trust.release(in: invalid)!, archive: archive)
+        }
+
+        let downgrade = try trust.release(in: sign(rss(build: "3")))
+        precondition(downgrade == nil)
+        print("PASS downgrade refused")
+
+        let relay = try PixelUpdateRelay(stage: staged)
+        precondition(relay.base == nil, "Staging cannot start a relay")
+        try await relay.start()
+        let base = relay.base!
+        precondition(base.host == "127.0.0.1" && base.scheme == "http")
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let (relayedFeed, response) = try await session.data(from: base.appendingPathComponent("appcast.xml"))
+        precondition((response as? HTTPURLResponse)?.statusCode == 200 && relayedFeed == feed)
+        let (localFile, fileResponse) = try await session.download(from: base.appendingPathComponent("Pixel-Duet-macOS.zip"))
+        let relayedArchive = try Data(contentsOf: localFile)
+        precondition((fileResponse as? HTTPURLResponse)?.statusCode == 200 && relayedArchive == archive)
+        let reread = try trust.stage(feed: relayedFeed, release: release, archive: relayedArchive)
+        precondition(reread.release == release)
+        print("PASS explicit relay start, feed and download offline via v4 loopback only, same signed release after transfer")
+
+        let (_, wrongRoute) = try await session.data(from: base.appendingPathComponent("hello"))
+        precondition((wrongRoute as? HTTPURLResponse)?.statusCode == 404)
+        let wrongPrefix = URL(string: "http://127.0.0.1:\(base.port!)/other/appcast.xml")!
+        let (_, noToken) = try await session.data(from: wrongPrefix)
+        precondition((noToken as? HTTPURLResponse)?.statusCode == 404)
+        print("PASS no arbitrary routes")
+
+        relay.stop()
+        precondition(relay.base == nil, "Stop must remove the active route immediately")
+        do { try await relay.start(); fatalError("Stopped relay accepted a second start") }
+        catch { print("PASS stopped relay rejects reuse and cannot fall through to a remote source") }
+        try await Task.sleep(for: .milliseconds(150))
+        do { _ = try await session.data(from: base.appendingPathComponent("appcast.xml")); fatalError("Relay still served bytes after stop") }
+        catch { print("PASS stop closes the update handoff") }
+
+        // Preparing the appcast does not construct or start Sparkle; releasing the staged bytes is a normal quit.
+        print("PASS test used no installed app, external hosts, production signing identity or reusable credential")
+    }
+}
+
+extension Data {
+    fileprivate func replacing(_ old: Data, with new: Data) -> Data {
+        var output = self
+        output.replaceSubrange(output.range(of: old)!, with: new)
+        return output
+    }
+}

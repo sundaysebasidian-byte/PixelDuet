@@ -111,8 +111,8 @@ struct PixelDuetRelease: Equatable {
 }
 
 @MainActor final class PixelDuetUpdater: NSObject {
-    private enum Result { case notChecked, checking, current, failed, available(PixelDuetRelease) }
-    private enum MenuTag: Int { case root = 0x504455, check, release, automatic, result }
+    private enum Result { case notChecked, checking, current, failed, available(PixelDuetRelease), ready(String, Int), installing }
+    private enum MenuTag: Int { case root = 0x504455, check, release, automatic, result, install }
     private static let automaticKey = "pixelDuet.automaticUpdateChecks"
     private static let lastCheckKey = "pixelDuet.lastUpdateCheck"
     private static let period: TimeInterval = 24 * 60 * 60
@@ -123,6 +123,13 @@ struct PixelDuetRelease: Equatable {
     private var result = Result.notChecked
     private var requestTask: Task<Void, Never>?
     private var backgroundTask: Task<Void, Never>?
+    #if PIXEL_SIGNED_UPDATES && canImport(Sparkle)
+    private let trust = PixelUpdateTrust.production()
+    private var staged: PixelUpdateTrust.Staged?
+    private var installer: PixelSparkleInstall?
+    private var updateNotice: NSPanel?
+    private var lastAnnouncedBuild: Int?
+    #endif
 
     override init() {
         super.init()
@@ -158,6 +165,18 @@ struct PixelDuetRelease: Equatable {
     }
 
     @objc private func check() {
+        #if PIXEL_SIGNED_UPDATES && canImport(Sparkle)
+        guard installer == nil else { return }
+        if let trust {
+            checkSigned(trust)
+            return
+        }
+        // Bad production metadata is not a preview; refuse to use a weaker channel.
+        if Bundle.main.infoDictionary?["SUFeedURL"] != nil {
+            result = .failed
+            return
+        }
+        #endif
         guard let installed, requestTask == nil else { return }
         defaults.set(Date.now, forKey: Self.lastCheckKey)
         result = .checking
@@ -173,6 +192,117 @@ struct PixelDuetRelease: Equatable {
             self.requestTask = nil
         }
     }
+
+    #if PIXEL_SIGNED_UPDATES && canImport(Sparkle)
+    private func checkSigned(_ trust: PixelUpdateTrust) {
+        guard requestTask == nil else { return }
+        if staged == nil { result = .checking }
+        requestTask = Task { [weak self] in
+            do {
+                let staged = try await trust.prefetch()
+                guard !Task.isCancelled, let self else { return }
+                self.staged = staged
+                if let staged {
+                    self.defaults.removeObject(forKey: Self.lastCheckKey)
+                    self.result = .ready(staged.release.version, staged.release.build)
+                    if self.lastAnnouncedBuild != staged.release.build {
+                        self.lastAnnouncedBuild = staged.release.build
+                        self.showUpdateReady(staged.release)
+                    }
+                } else {
+                    self.defaults.set(Date.now, forKey: Self.lastCheckKey)
+                    self.result = .current
+                    self.closeUpdateNotice()
+                }
+                self.requestTask = nil
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                // A previously verified archive remains usable even if subsequent network checks fail.
+                if let staged = self.staged { self.result = .ready(staged.release.version, staged.release.build) }
+                else {
+                    self.defaults.removeObject(forKey: Self.lastCheckKey)
+                    self.result = .failed
+                }
+                self.requestTask = nil
+            }
+        }
+    }
+
+    @objc private func closeUpdateNotice() {
+        updateNotice?.orderOut(nil)
+        updateNotice = nil
+    }
+
+    private func showUpdateReady(_ release: PixelUpdateTrust.Release) {
+        let version = release.version
+        let pick = DuetCopy.pick
+        closeUpdateNotice()
+        let view = NSStackView()
+        view.orientation = .vertical
+        view.alignment = .leading
+        view.spacing = 14
+        view.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+        let title = NSTextField(labelWithString: pick("Pixel Duet \(version) is ready", "Pixel Duet \(version) 已下载"))
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        let subtitle = NSTextField(labelWithString: pick("Restart when you’re ready.", "准备好后即可重启。"))
+        subtitle.textColor = .secondaryLabelColor
+        let actions = NSStackView()
+        actions.spacing = 8
+        let later = NSButton(title: pick("Later", "稍后"), target: self, action: #selector(closeUpdateNotice))
+        let install = NSButton(title: pick("Install and Restart", "安装并重启"), target: self, action: #selector(installUpdate(_:)))
+        install.tag = release.build
+        install.keyEquivalent = ""  // Only an explicit button or menu selection consents.
+        actions.addArrangedSubview(later)
+        actions.addArrangedSubview(install)
+        for item in [title, subtitle, actions] as [NSView] { view.addArrangedSubview(item) }
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 138),
+                            styleMask: [.titled, .nonactivatingPanel, .utilityWindow],
+                            backing: .buffered, defer: false)
+        panel.title = pick("Update Ready", "更新已就绪")
+        panel.contentView = view
+        panel.isReleasedWhenClosed = false
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        if let frame = NSScreen.main?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: frame.maxX - panel.frame.width - 20, y: frame.maxY - panel.frame.height - 20))
+        }
+        panel.orderFrontRegardless()
+        updateNotice = panel
+    }
+
+    @objc private func installUpdate(_ sender: Any) {
+        let shownBuild = (sender as? NSButton)?.tag ?? (sender as? NSMenuItem)?.representedObject as? Int
+        guard installer == nil, let staged, shownBuild == staged.release.build else { return }
+        closeUpdateNotice()
+        requestTask?.cancel()
+        requestTask = nil
+        do {
+            let install = try PixelSparkleInstall(stage: staged) { [weak self] in
+                guard let self else { return }
+                self.installer = nil
+                self.result = .ready(staged.release.version, staged.release.build)
+                let alert = NSAlert()
+                alert.messageText = DuetCopy.pick("The update could not be installed.", "更新未能安装。")
+                alert.informativeText = DuetCopy.pick("Try again from Updates.", "请从更新菜单重试。")
+                NSApp.activate(ignoringOtherApps: true)
+                alert.runModal()
+            }
+            installer = install
+            result = .installing
+            Task { [weak self] in
+                do { try await install.start() }
+                catch {
+                    self?.installer = nil
+                    self?.result = .ready(staged.release.version, staged.release.build)
+                }
+            }
+        } catch {
+            result = .ready(staged.release.version, staged.release.build)
+        }
+    }
+    #else
+    @objc private func installUpdate(_ sender: Any) {}
+    #endif
 
     @objc private func toggleAutomatic() {
         automatic.toggle()
@@ -202,6 +332,7 @@ struct PixelDuetRelease: Equatable {
         add(.result, "", nil)
         add(.check, DuetCopy.pick("Check for Updates", "检查更新"), #selector(check))
         add(.release, DuetCopy.pick("View Release on GitHub…", "在 GitHub 查看新版…"), #selector(openRelease))
+        add(.install, DuetCopy.pick("Install and Restart…", "安装并重启…"), #selector(installUpdate(_:)))
         menu.addItem(.separator())
         add(.automatic, DuetCopy.pick("Check Automatically", "自动检查"), #selector(toggleAutomatic))
         root.submenu = menu
@@ -216,6 +347,7 @@ struct PixelDuetRelease: Equatable {
         root.title = pick("Updates", "更新")
         status?.isHidden = false
         submenu.item(withTag: MenuTag.release.rawValue)?.isHidden = true
+        submenu.item(withTag: MenuTag.install.rawValue)?.isHidden = true
         submenu.item(withTag: MenuTag.check.rawValue)?.isEnabled = installed != nil && requestTask == nil
         submenu.item(withTag: MenuTag.automatic.rawValue)?.isEnabled = installed != nil
         submenu.item(withTag: MenuTag.automatic.rawValue)?.state = automatic ? .on : .off
@@ -229,6 +361,14 @@ struct PixelDuetRelease: Equatable {
             root.title = pick("Update Available: \(version)", "可更新至 \(version)")
             status?.isHidden = true
             submenu.item(withTag: MenuTag.release.rawValue)?.isHidden = false
+        case .ready(let version, let build):
+            root.title = pick("Update Ready: \(version)", "新版已下载：\(version)")
+            status?.isHidden = true
+            submenu.item(withTag: MenuTag.install.rawValue)?.representedObject = build
+            submenu.item(withTag: MenuTag.install.rawValue)?.isHidden = false
+        case .installing:
+            status?.title = pick("Installing…", "正在安装…")
+            submenu.item(withTag: MenuTag.check.rawValue)?.isEnabled = false
         }
     }
 }
