@@ -39,6 +39,12 @@ final class DuetRuntimeTests: XCTestCase {
     @MainActor func testAmbientGesturesAllExist() {
         XCTAssertEqual(DuetScene.ambientSolos.map { DuetScore.solos[$0] },["blink","nod","shake","listen","blush","pounce"])
     }
+    func testMoveMenuShowsReadableDistinctTitles() {
+        XCTAssertEqual(DuetScore.title(solo:"lowPower"),"Low power")
+        XCTAssertEqual(DuetScore.title(solo:"idle"),"Idle")
+        let titles = DuetScore.solos.map(DuetScore.title(solo:))
+        XCTAssertEqual(Set(titles).count,titles.count)
+    }
     func testVitalReactionsAreTheIntendedScores() {
         func name(_ c: DuetVitalsLatch.Condition) -> String? { DuetScore.reaction(to:c).map { DuetScore.all[$0].name } }
         XCTAssertEqual(name(.busy),"Cool-down fan")

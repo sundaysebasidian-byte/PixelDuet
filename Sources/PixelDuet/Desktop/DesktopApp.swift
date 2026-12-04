@@ -304,7 +304,7 @@ import AppKit
         menu.addItem(.separator())
         for (idx, label) in [pick("Orange pet", "橙色小宠"), pick("Purple cat", "紫色猫猫"), pick("Duets", "双宠联动")].enumerated() {
             let sub = NSMenu(title: label)
-            let names = idx == 2 ? DuetScene.duoNames : DuetScene.soloNames
+            let names = idx == 2 ? DuetScene.duoNames : DuetScene.soloNames.map(DuetScore.title(solo:))
             for (actionIndex, name) in names.enumerated() {
                 let it = NSMenuItem(title: name, action: #selector(play(_:)), keyEquivalent: "")
                 it.target = self

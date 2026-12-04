@@ -46,6 +46,15 @@ struct DuetScore {
     let name: String, beats: [DuetBeat]
     init(_ name: String, _ beats: [DuetBeat]) { self.name = name; self.beats = beats }
     static let solos = PetSpritePixels.poses
+    /// Menu label for an atlas id: "lowPower" reads as "Low power".
+    static func title(solo id: String) -> String {
+        var words = "", first = true
+        for c in id {
+            words += first ? c.uppercased() : c.isUppercase ? " " + c.lowercased() : String(c)
+            first = false
+        }
+        return words
+    }
     static func nextSolo(_ current: Int) -> Int { (current + soloStep) % solos.count }
     static func nextDuet(_ current: Int) -> Int { (current + duetStep) % all.count }
     private static let byName = Dictionary(uniqueKeysWithValues: all.enumerated().map { ($1.name, $0) })
