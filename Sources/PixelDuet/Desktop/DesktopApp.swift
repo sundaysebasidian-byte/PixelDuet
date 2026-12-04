@@ -28,6 +28,7 @@ import AppKit
         self.pointerLocation = pointerLocation
         super.init()
         stage.scene.setBehavior(DuetBehavior.load(from: behaviorDefaults))
+        for i in 0..<2 { stage.scene.setOutfit(.load(pet: i, from: behaviorDefaults), pet: i) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -221,6 +222,7 @@ import AppKit
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu.items.isEmpty { buildMenu(menu) }
         updates.refreshMenuItem(in: menu)
+        PetWardrobeMenu.refresh(menu.item(withTag: MenuTag.wardrobe.rawValue), selected: stage.scene.outfits)
         if let choices = menu.item(withTag: MenuTag.behavior.rawValue)?.submenu?.items {
             for choice in choices {
                 choice.state = choice.representedObject as? String == stage.scene.behavior.rawValue ? .on : .off
@@ -239,7 +241,15 @@ import AppKit
         }
     }
 
-    private enum MenuTag: Int { case vitals = 1, pets, motion, behavior }
+    private enum MenuTag: Int { case vitals = 1, pets, motion, behavior, wardrobe }
+
+    @objc private func chooseOutfit(_ sender: NSMenuItem) {
+        let looks = PetOutfit.allCases, pet = sender.tag / looks.count
+        guard sender.tag >= 0, pet < 2 else { return }
+        let look = looks[sender.tag % looks.count]
+        stage.scene.setOutfit(look, pet: pet)
+        look.save(pet: pet, to: behaviorDefaults)
+    }
 
     @objc private func chooseBehavior(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String,
@@ -297,6 +307,9 @@ import AppKit
         _ = entry(pick("Move pets to this display", "移到当前显示器"), #selector(resetLocation))
         entry(pick("Reduce motion", "减弱动态效果"), #selector(toggleReduce)).tag = MenuTag.motion.rawValue
         menu.addItem(.separator())
+        let wardrobe = PetWardrobeMenu.make(target: self, action: #selector(chooseOutfit(_:)))
+        wardrobe.tag = MenuTag.wardrobe.rawValue
+        menu.addItem(wardrobe)
         menu.addItem(createBehaviorMenu())
         menu.addItem(updates.makeMenuItem())
         menu.addItem(.separator())

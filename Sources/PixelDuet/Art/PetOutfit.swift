@@ -1,0 +1,82 @@
+import Foundation
+
+/// Stored identifiers are independent of display language and artwork colors.
+enum PetOutfit: String, CaseIterable {
+    case original, rail, winter, field, night
+
+    private static let keys = ["PixelDuet.outfit.orange", "PixelDuet.outfit.cat"]
+    static func load(pet: Int, from defaults: UserDefaults) -> Self {
+        defaults.string(forKey: keys[pet]).flatMap(Self.init(rawValue:)) ?? .original
+    }
+    func save(pet: Int, to defaults: UserDefaults) { defaults.set(rawValue, forKey: Self.keys[pet]) }
+
+    /// Four-ink, integer-grid embroidery. Geometry is taken from the exact atlas slot
+    /// (including reduced motion), not a screen coordinate or a guessed animation phase.
+    func stitch(into pixels: UnsafeMutableBufferPointer<UInt32>, slot: Int, cat: Bool) {
+        guard self != .original else { return }
+        let rect = PetSpritePixels.bodyRects, i = slot * 4
+        let left = Int(rect[i]), top = Int(rect[i+1]), width = Int(rect[i+2]), height = Int(rect[i+3])
+        let bottom = top + height - 1, right = left + width - 1
+        let body = PetSpritePixels.colors[cat ? 8 : 3].bigEndian
+        func stamp(_ piece: PixelPatch, _ x: Int, _ y: Int) {
+            for dot in piece.dots {
+                let px = x + dot.x, py = y + dot.y
+                // The original click bounds include clear air above the face;
+                // never place a visible accessory beyond the stable hit region.
+                guard px >= 1, px < 31, py >= (cat ? 1 : 2), py <= 26 else { continue }
+                let j = py * PetSpritePixels.width + px
+                // Eye strokes, cheeks, paws and pose effects always stay on top.
+                if pixels[j] == 0 || pixels[j] == body { pixels[j] = dot.ink }
+            }
+        }
+        switch self {
+        case .original: break
+        case .rail:
+            let hat = cat ? PixelPatch.station : .skipper
+            stamp(hat, left + (width - hat.width)/2, top - 4)
+        case .winter:
+            let scarf = cat ? PixelPatch.berry : .glacier
+            stamp(scarf, left + (width - scarf.width)/2, bottom - 2)
+        case .field:
+            let bag = cat ? PixelPatch.camera : .satchel
+            stamp(bag, right - bag.width + 2, bottom - 3)
+            let strap = cat ? PixelPatch.grayStrap : .tanStrap
+            // Short bodies keep the strap below the eyes even when crouching.
+            let count = min(5, height/2)
+            for n in 0..<count { stamp(strap, right - bag.width + 2 - n, bottom - 3 - n) }
+        case .night:
+            let crown = cat ? PixelPatch.crescent : .comet
+            stamp(crown, left + (width - crown.width)/2, top - 4)
+        }
+    }
+}
+
+/// Tiny original transparent motifs, compiled once and only when selected.
+private struct PixelPatch {
+    let width: Int
+    let dots: [(x: Int, y: Int, ink: UInt32)]
+    init(_ rows: [String], _ inks: [UInt32]) {
+        width = rows.map(\.utf8.count).max() ?? 0
+        dots = rows.enumerated().flatMap { y,row in
+            row.utf8.enumerated().compactMap { x,c in
+                c == 46 ? nil : (x, y, inks[Int(c)-49].bigEndian)
+            }
+        }
+    }
+    private static let marine: [UInt32] = [0x293552FF,0x506486FF,0xB5CEF0FF,0xFFDB94FF]
+    private static let ice: [UInt32] = [0x344665FF,0x5879A4FF,0x9CC8E7FF,0xDFEEF5FF]
+    private static let berryInk: [UInt32] = [0x612E4EFF,0xA94F77FF,0xE596AFFF,0xFADBD8FF]
+    private static let saddle: [UInt32] = [0x563749FF,0x946149FF,0xD29B6FFF,0xFFE0A3FF]
+    private static let cameraInk: [UInt32] = [0x32374EFF,0x596681FF,0x9BAFC4FF,0xC6EBF6FF]
+    private static let moon: [UInt32] = [0x504563FF,0x9989BBFF,0xD2C7EBFF,0xFFF0CCFF]
+    static let skipper = Self(["...333333...",".3333333333.",".3333343333.","..111111111.","111111111..."],marine)
+    static let station = Self(["...222222...",".2223332222.",".2222422222.","..111111111.","...111111111"],marine)
+    static let glacier = Self([".2233422334223.", "122334223342231", ".1111111111332.", ".........2332..", ".........3311..", "........232...."],ice)
+    static let berry   = Self([".2322232223222.", "123222322232221", ".2321111111111.", "..223..........", "..322..........", "...32.........."],berryInk)
+    static let satchel = Self([".111111.", "13333331", "12244221", "12344321", "12322221", ".111111."],saddle)
+    static let camera  = Self([".11..22.", "13333331", "12213431", "12234321", "12223221", ".111111."],cameraInk)
+    static let tanStrap = Self(["23"],saddle)
+    static let grayStrap = Self(["21"],cameraInk)
+    static let comet = Self([".....4.....", ".4..444..4.", ".34..4..43.", ".333333333.", "..2222222.."],[0x61476CFF,0x976686FF,0xEDAD75FF,0xFFE8A8FF])
+    static let crescent = Self(["..43.......", ".43.....4..", ".43..4.434.", "..44333333.", "...222222.."],moon)
+}

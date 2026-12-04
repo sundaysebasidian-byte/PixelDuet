@@ -19,16 +19,41 @@ import Combine
         let menu = NSMenu()
         app.menuNeedsUpdate(menu)
         let submenus = menu.items.compactMap(\.submenu)
-        precondition(submenus.count == 5)
+        precondition(submenus.count == 6)
         let groups = submenus.prefix(3).map(\.items)
-        let choices = submenus[3].items
+        let wardrobe = submenus[3].items.compactMap(\.submenu).map(\.items)
+        precondition(wardrobe.map(\.count) == [5,5])
+        precondition(wardrobe.allSatisfy { $0.first?.state == .on && $0.allSatisfy { $0.image != nil } })
+        let scene = app.stage.scene
+        scene.setVisible(true)
+        let sprites = scene.children.map { $0.children[0] as! SKSpriteNode }
+        let originalCat = sprites[1].texture
+        for (i,look) in PetOutfit.allCases.enumerated() {
+            let choice = wardrobe[0][i]
+            precondition(NSApp.sendAction(choice.action!, to: choice.target, from: choice))
+            app.menuNeedsUpdate(menu)
+            precondition(wardrobe[0].filter { $0.state == .on }.count == 1 && choice.state == .on)
+            // Original may have been rebound before the menu populated cached thumbnails.
+            if look != .original {
+                precondition(sprites[0].texture === PetSpriteArt.texture(character:"orange",pose:"idle",frame:0,outfit:look))
+            }
+            precondition(sprites[1].texture === originalCat)
+        }
+        let catCamera = wardrobe[1][3]
+        precondition(NSApp.sendAction(catCamera.action!, to: catCamera.target, from: catCamera))
+        precondition(sprites[1].texture === PetSpriteArt.texture(character:"cat",pose:"idle",frame:0,outfit:.field))
+        precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.outfits == [.night, .field])
+        isolated.set("not-yet-known", forKey:"PixelDuet.outfit.orange")
+        precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.outfits == [.original, .field])
+        scene.setVisible(false)
+        let choices = submenus[4].items
         precondition(choices.count == 3)
         let quiet = choices.first { ($0.representedObject as? String) == DuetBehavior.quiet.rawValue }!
         precondition(NSApp.sendAction(quiet.action!, to: quiet.target, from: quiet))
         app.menuNeedsUpdate(menu)
         precondition(quiet.state == .on && app.stage.scene.behavior == .quiet)
         precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.behavior == .quiet)
-        precondition(submenus[4].items.contains { $0.target is PixelDuetUpdater })
+        precondition(submenus[5].items.contains { $0.target is PixelDuetUpdater })
 
         precondition(groups.map(\.count) == [40, 40, 36], "missing selectable expressions/duets")
         precondition(groups.allSatisfy { Set($0.map(\.title)).count == $0.count })

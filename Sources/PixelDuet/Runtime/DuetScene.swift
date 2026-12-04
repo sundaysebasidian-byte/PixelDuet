@@ -10,6 +10,7 @@ import AppKit
     var onHitRegionsChanged: ((CGRect?, CGRect?) -> Void)?
     private let actors = [SKNode(), SKNode()]
     private let drawings = [SKSpriteNode(), SKSpriteNode()]
+    private(set) var outfits = [PetOutfit.original, .original]
     private var poses = ["idle","idle"]
     private var rendered = ["",""], lastFrame = [-1,-1], goals = [CGFloat?](repeating:nil,count:2)
     private var lastRects = [CGRect?](repeating:nil,count:2)
@@ -352,11 +353,20 @@ import AppKit
         drawingOffsets[pet] = offset
         drawings[pet].position = offset
     }
-    private func paint(_ fixedFrame: Int? = nil) {
-        for i in 0..<2 {
+    func setOutfit(_ outfit: PetOutfit, pet: Int) {
+        guard outfits.indices.contains(pet), outfits[pet] != outfit else { return }
+        outfits[pet] = outfit
+        rendered[pet] = ""
+        guard ready, visible else { return }
+        paint(max(0,lastFrame[pet]), only: pet)
+        // A sleeping surface needs one presentation, not a new performance.
+        if view?.isPaused == true { restPending = true; view?.isPaused = false }
+    }
+    private func paint(_ fixedFrame: Int? = nil, only pet: Int? = nil) {
+        for i in 0..<2 where pet == nil || pet == i {
             let frame = fixedFrame ?? (reduced ? 0 : Int(animationTime[i] * 8) & 3)
             guard poses[i] != rendered[i] || frame != lastFrame[i] else { continue }
-            drawings[i].texture = PetSpriteArt.texture(character:i == 0 ? "orange" : "cat",pose:poses[i],frame:frame,reducedMotion:reduced)
+            drawings[i].texture = PetSpriteArt.texture(character:i == 0 ? "orange" : "cat",pose:poses[i],frame:frame,reducedMotion:reduced,outfit:outfits[i])
             rendered[i] = poses[i]; lastFrame[i] = frame
         }
     }

@@ -81,11 +81,14 @@ def eyes(c,x,y,face,look):
         for a in (x,x+9):c.box(a-1,y+1,4,1,6);c.at(a,y+1,13)
     if face=='pout':c.box(x+4,y+4,3,1,6);c.at(x+4,y+3,6)
     if face=='pant':c.box(x+4+look,y+5,2,1,11)
+def body_rect(cat,s):
+    w=18+s.dw;h=(11 if cat else 12)+s.dh
+    x=(32-w)//2+s.x-int(cat);b=22-s.lift
+    return x,b-h+1,w,h
 def sprite(kind,name,f):
     cat=kind=='cat';s=pose(name,f,cat);c=Canvas()
     edge,shade,base,light,shine=(7,12,8,9,10) if cat else (1,2,3,4,5)
-    w=18+s.dw;h=(11 if cat else 12)+s.dh
-    x=(32-w)//2+s.x-(1 if cat else 0);b=22-s.lift;y=b-h+1;mid=y+h//2
+    x,y,w,h=body_rect(cat,s);b=y+h-1;mid=y+h//2
     if cat:
         # Narrow kinked tail is always behind the body, with clear space at full height.
         points=[[(x+w-1,b-2),(27,b-4),(28,b-9),(27,b-11)],[(x+w-1,b-2),(26,b-4),(27,b-9),(29,b-10)],[(x+w-1,b-2),(25,b-4),(25,b-10),(26,b-12)],[(x+w-1,b-3),(24,b-6),(24,b-12),(23,b-14)],[(x+w-1,b-2),(28,b-2),(30,b-4),(30,b-6)],[(x+w-1,b-1),(26,b),(28,b-1),(29,b-3)]][s.tail]
@@ -164,10 +167,16 @@ def hit_bounds(kind):
     return (2*left-W,H-2*bottom,2*(right-left),2*(bottom-top))
 def generated():
     raw,ofs,slots=make_data()
+    # Four bytes per unique frame align optional accessories to the animated body.
+    rects=[None]*(len(ofs)-1)
+    for idx,(kind,name,f) in enumerate(itertools.product(('orange','cat'),POSES,range(4))):
+        r=body_rect(kind=='cat',pose(name,f,kind=='cat'));k=slots[idx]
+        assert rects[k] in (None,r);rects[k]=r
+    anchors=base64.b64encode(bytes(itertools.chain.from_iterable(rects))).decode()
     colors=', '.join('0x'+x for x in COLORS)
     bounds=', '.join('CGRect(x:%d,y:%d,width:%d,height:%d)'%hit_bounds(k) for k in ('orange','cat'))
     encoder=zlib.compressobj(level=9,wbits=-15)
     blob='\n'.join(textwrap.wrap(base64.b64encode(encoder.compress(raw)+encoder.flush()).decode(),100))
-    return '// Generated from Tests/Art/generate.py. Do not hand-edit.\nimport Foundation\n\nenum PetSpritePixels {\n    static let width = 32, height = 28\n    static let poses = ['+', '.join('"'+x+'"' for x in POSES)+']\n    static let colors: [UInt32] = ['+colors+']\n    static let hitBounds = ['+bounds+']\n    static let slots: [UInt16] = ['+', '.join(str(v) for v in slots)+']\n    static let offsets: [Int] = ['+', '.join(str(v) for v in ofs)+']\n    static let runs: Data = try! (Data(base64Encoded: """\n'+blob+'\n""", options: .ignoreUnknownCharacters)! as NSData).decompressed(using: .zlib) as Data\n}\n'
+    return '// Generated from Tests/Art/generate.py. Do not hand-edit.\nimport Foundation\n\nenum PetSpritePixels {\n    static let width = 32, height = 28\n    static let poses = ['+', '.join('"'+x+'"' for x in POSES)+']\n    static let colors: [UInt32] = ['+colors+']\n    static let hitBounds = ['+bounds+']\n    static let bodyRects = Data(base64Encoded: \"'+anchors+'\")!\n    static let slots: [UInt16] = ['+', '.join(str(v) for v in slots)+']\n    static let offsets: [Int] = ['+', '.join(str(v) for v in ofs)+']\n    static let runs: Data = try! (Data(base64Encoded: """\n'+blob+'\n""", options: .ignoreUnknownCharacters)! as NSData).decompressed(using: .zlib) as Data\n}\n'
 if __name__=='__main__':
     (ROOT/'Sources/PixelDuet/Art/PetSpritePixels.swift').write_text(generated())
