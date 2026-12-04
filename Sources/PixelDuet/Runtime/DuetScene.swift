@@ -14,13 +14,13 @@ import QuartzCore
     private var rendered = ["",""], lastFrame = [-1,-1], goals = [CGFloat?](repeating:nil,count:2)
     private var lastRects = [CGRect?](repeating:nil,count:2)
     private var beats: [DuetBeat] = [], beatIndex = 0, elapsed = 0.0, settle = 0.0
-    private var prevTime: TimeInterval?, animationTime: TimeInterval = 0
+    private var prevTime: TimeInterval?, animationTime = [0.0, 0.0]
     private var reduced = false, visible = true, ready = false, freePet: Int?, dragged: Int?
     private var saving = false, restPending = false
     private static let breathKey = "restingBreath"
     private var dragOffset = CGPoint.zero
     private var holdRest = DuetHoldRest()
-    private var idleTask: DispatchWorkItem?, idleCycle = 0, duoCycle = 0, soloCycle = [13,13]
+    private var breathTask: DispatchWorkItem?, idleTask: DispatchWorkItem?, idleCycle = 0, duoCycle = 0, soloCycle = [13,13]
     private var latch = DuetVitalsLatch(), condition = DuetVitalsLatch.Condition.neutral
     private var latestShown = DuetVitalsLatch.Condition.neutral, lastReaction = -Double.infinity
     private var floorY: CGFloat { 4 }
@@ -51,7 +51,7 @@ import QuartzCore
         paint(0); notifyRects(); if visible { wake() } else { view.isPaused = true }
     }
     override func willMove(from view: SKView) {
-        view.layer?.removeAnimation(forKey: Self.breathKey)
+        cancelBreath(in: view)
         idleTask?.cancel(); idleTask = nil; prevTime = nil; super.willMove(from:view)
     }
     private func installBounds() {
@@ -74,7 +74,7 @@ import QuartzCore
     }
     private func wake() {
         restPending = false
-        view?.layer?.removeAnimation(forKey:Self.breathKey)
+        cancelBreath(in: view)
         idleTask?.cancel(); idleTask = nil; settle = 0
         guard visible, let v = view else { return }
         refreshPacing()
@@ -99,16 +99,26 @@ import QuartzCore
         guard let v = view else { return }
         v.isPaused = true
         guard visible, !reduced, !saving else { return }
-        // The compositor moves the already-drawn stage by less than its input padding.
-        // The app does not wake the physics loop for each breath.
-        let breath = CABasicAnimation(keyPath:"transform.translation.y")
-        breath.fromValue = 0; breath.toValue = 1; breath.duration = 1.35
-        breath.timingFunction = CAMediaTimingFunction(name:.easeInEaseOut)
-        breath.autoreverses = true; breath.repeatCount = .infinity
-        v.layer?.add(breath, forKey:Self.breathKey)
+        breathe()
         idleCycle = (idleCycle + 1) % 120
         let task = DispatchWorkItem { [weak self] in self?.ambient() }
         idleTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + Double(12 + idleCycle % 9),execute:task)
+    }
+    private func breathe() {
+        guard visible, !reduced, !saving, let v = view, v.isPaused else { return }
+        // Two seconds of gentle movement, three seconds at rest. No permanent compositor
+        // animation; SpriteKit stays paused throughout both parts of the cycle.
+        let breath = CABasicAnimation(keyPath:"transform.translation.y")
+        breath.fromValue = 0; breath.toValue = 1; breath.duration = 1
+        breath.timingFunction = CAMediaTimingFunction(name:.easeInEaseOut)
+        breath.autoreverses = true
+        v.layer?.add(breath, forKey:Self.breathKey)
+        let task = DispatchWorkItem { [weak self] in self?.breathe() }
+        breathTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + 5,execute:task)
+    }
+    private func cancelBreath(in view: SKView?) {
+        breathTask?.cancel(); breathTask = nil
+        view?.layer?.removeAnimation(forKey:Self.breathKey)
     }
     private var restingPoses: [String] {
         switch condition {
@@ -129,7 +139,7 @@ import QuartzCore
         visible = enabled
         if enabled { wake() }
         else {
-            view?.layer?.removeAnimation(forKey:Self.breathKey); restPending = false
+            cancelBreath(in: view); restPending = false
             idleTask?.cancel(); idleTask = nil; view?.isPaused = true; prevTime = nil
             if let i = dragged { actors[i].physicsBody?.isDynamic = true }; dragged = nil
             beats.removeAll(); goals = [nil,nil]; freePet = nil; poses = restingPoses
@@ -176,16 +186,15 @@ import QuartzCore
         wake(); enter(beats[0])
     }
     private func enter(_ beat: DuetBeat) {
-        animationTime = 0
         let cues = [beat.orange,beat.cat]
         for i in 0..<2 {
-            poses[i] = cues[i].pose
+            if poses[i] != cues[i].pose { animationTime[i] = 0; poses[i] = cues[i].pose }
             goals[i] = reduced ? nil : px(cues[i].x)
             if !reduced, cues[i].hop > 0, let body = actors[i].physicsBody {
                 body.velocity = CGVector(dx:body.velocity.dx,dy:CGFloat(cues[i].hop))
             }
         }
-        refreshPacing(); paint(0)
+        refreshPacing(); paint()
     }
     func updateVitals(cpuPercent: Double?, memoryPercent: Double?, batteryPercent: Double?) {
         let next = latch.sample(cpu:cpuPercent,memory:memoryPercent,battery:batteryPercent)
@@ -214,7 +223,7 @@ import QuartzCore
         dragOffset = CGPoint(x:n.position.x-p.x,y:n.position.y-p.y)
         beats.removeAll(); goals = [nil,nil]; freePet = nil; dragged = pet
         n.physicsBody?.velocity = .zero; n.physicsBody?.isDynamic = false; poses = restingPoses
-        poses[pet] = "curious"; wake(); paint(0)
+        animationTime = [0,0]; poses[pet] = "curious"; wake(); paint(0)
     }
     func moveDrag(to p: CGPoint) {
         guard let i = dragged else { return }
@@ -230,18 +239,18 @@ import QuartzCore
         if reduced { n.position = CGPoint(x:n.position.x,y:restY); n.physicsBody?.velocity = .zero }
         else { n.physicsBody?.velocity = CGVector(dx:min(260,max(-260,velocity.dx)),dy:min(280,max(-280,velocity.dy))) }
         poses[i] = (!reduced && n.position.y > restY+3) ? "jump" : "land"; freePet = i
-        wake(); paint(0)
+        animationTime[i] = 0; wake(); paint(0)
     }
     override func update(_ currentTime: TimeInterval) {
         guard ready, visible, !restPending else { return }
         let dt = DuetPacing.step(currentTime-(prevTime ?? currentTime),reduced:reduced); prevTime = currentTime
-        animationTime += dt
+        for i in 0..<2 { animationTime[i] += dt }
         if !beats.isEmpty {
             elapsed += dt
             if elapsed >= beats[beatIndex].seconds {
                 elapsed -= beats[beatIndex].seconds; beatIndex += 1
                 if beatIndex < beats.count { enter(beats[beatIndex]) }
-                else { beats.removeAll(keepingCapacity:true); goals = [nil,nil]; poses = restingPoses; settle = 0 }
+                else { beats.removeAll(keepingCapacity:true); goals = [nil,nil]; poses = restingPoses; settle = 0; refreshPacing() }
             }
         }
         if dragged == nil {
@@ -249,12 +258,18 @@ import QuartzCore
                 guard let body = actors[i].physicsBody else { continue }
                 if let target = goals[i] {
                     let delta = target - actors[i].position.x
+                    if abs(delta) <= 0.35 && abs(body.velocity.dx) <= 4 {
+                        goals[i] = nil
+                        body.velocity = CGVector(dx:0,dy:body.velocity.dy)
+                        refreshPacing()
+                        continue
+                    }
                     body.velocity = CGVector(dx:DuetPacing.horizontal(body.velocity.dx,distance:delta,dt:dt),dy:body.velocity.dy)
                 } else if freePet != i { body.velocity = CGVector(dx:0,dy:body.velocity.dy) }
             }
         }
         if beats.isEmpty { settle += dt }
-        paint(reduced ? 0 : Int(animationTime * 8) % 4)
+        paint()
     }
     override func didFinishUpdate() {
         guard ready, visible else { return }
@@ -270,7 +285,7 @@ import QuartzCore
             }
             drawings[i].position = CGPoint(x:p.x.rounded()-p.x,y:p.y.rounded()-p.y)
             if p.y > restY + 1.25 { onFloor = false }
-            if freePet == i && p.y <= restY + 1.25 && poses[i] == "jump" { poses[i] = "land"; animationTime = 0 }
+            if freePet == i && p.y <= restY + 1.25 && poses[i] == "jump" { poses[i] = "land"; animationTime[i] = 0 }
         }
         notifyRects()
         // The upper bound also prevents an unlucky stacked collision running indefinitely.
@@ -283,8 +298,9 @@ import QuartzCore
             freePet = nil; rest()
         }
     }
-    private func paint(_ frame: Int) {
+    private func paint(_ fixedFrame: Int? = nil) {
         for i in 0..<2 {
+            let frame = fixedFrame ?? (reduced ? 0 : Int(animationTime[i] * 8) & 3)
             guard poses[i] != rendered[i] || frame != lastFrame[i] else { continue }
             drawings[i].texture = PetSpriteArt.texture(character:i == 0 ? "orange" : "cat",pose:poses[i],frame:frame,reducedMotion:reduced)
             rendered[i] = poses[i]; lastFrame[i] = frame

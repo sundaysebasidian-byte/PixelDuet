@@ -37,8 +37,8 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertEqual(DuetScore.solos,PetSpritePixels.poses)
     }
     func testMotionEasesIntoWiderTravelAndHonorsEnergySaving() {
-        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true),60)
-        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true,saving:true),30)
+        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true),30)
+        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true,saving:true),20)
         XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,saving:true),15)
         XCTAssertEqual(DuetPacing.fps(reduced:true,dragging:false,moving:true),10)
         XCTAssertGreaterThan(DuetPacing.walk("run"),0.21)
@@ -72,7 +72,7 @@ final class DuetRuntimeTests: XCTestCase {
     func testReducedMotionPacingPreservesScoreTimeAndInteractiveDrags() {
         XCTAssertEqual(DuetPacing.fps(reduced:true,dragging:false),10)
         XCTAssertEqual(DuetPacing.fps(reduced:true,dragging:true),60)
-        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false),30)
+        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false),15)
         let twoSeconds = (0..<20).reduce(0.0) { elapsed,_ in elapsed + DuetPacing.step(0.1,reduced:true) }
         XCTAssertEqual(twoSeconds,2,accuracy:0.00001)
         XCTAssertEqual(DuetPacing.step(-1,reduced:true),0)

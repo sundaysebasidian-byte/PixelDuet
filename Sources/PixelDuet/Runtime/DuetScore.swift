@@ -108,8 +108,9 @@ struct DuetHoldRest {
 enum DuetPacing {
     static func fps(reduced: Bool, dragging: Bool, moving: Bool = false, saving: Bool = false) -> Int {
         if reduced && !dragging { return 10 }
-        if dragging || moving { return saving ? 30 : 60 }
-        return saving ? 15 : 30
+        if dragging { return saving ? 30 : 60 }
+        if moving { return saving ? 20 : 30 }
+        return 15
     }
     static func walk(_ pose: String) -> Double {
         switch pose {
