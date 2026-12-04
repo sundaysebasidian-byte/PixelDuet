@@ -109,7 +109,7 @@ enum DuetPacing {
     static func fps(reduced: Bool, dragging: Bool, moving: Bool = false, saving: Bool = false) -> Int {
         if reduced && !dragging { return 10 }
         if dragging { return saving ? 30 : 60 }
-        if moving { return saving ? 20 : 30 }
+        if moving { return saving ? 20 : 24 }
         return 15
     }
     static func walk(_ pose: String) -> Double {

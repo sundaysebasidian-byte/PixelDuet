@@ -37,7 +37,7 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertEqual(DuetScore.solos,PetSpritePixels.poses)
     }
     func testMotionEasesIntoWiderTravelAndHonorsEnergySaving() {
-        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true),30)
+        XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true),24)
         XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,moving:true,saving:true),20)
         XCTAssertEqual(DuetPacing.fps(reduced:false,dragging:false,saving:true),15)
         XCTAssertEqual(DuetPacing.fps(reduced:true,dragging:false,moving:true),10)
