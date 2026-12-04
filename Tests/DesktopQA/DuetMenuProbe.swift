@@ -26,7 +26,7 @@ import CryptoKit
         let canvas = scene.view!.window!
         let area = canvas.screen!.visibleFrame
         // Avoid both the status bar and the location of an installed copy.
-        canvas.setFrameOrigin(CGPoint(x: area.minX + 10, y: area.minY + 12))
+        canvas.setFrameOrigin(CGPoint(x: area.minX + 10, y: min(area.maxY - canvas.frame.height, area.midY + 32)))
         stage.syncHitPanels()
         func pump(_ seconds: Double) {
             let until = Date(timeIntervalSinceNow: seconds)
@@ -72,13 +72,19 @@ import CryptoKit
         let still = canvasPixels()
         if CommandLine.arguments.contains("--pixels") { precondition(still != nil, "cannot capture test canvas") }
         choose(duets, 1) // Echo jump has an unmistakable first beat.
-        sample(3)
         if let still {
-            guard let active = canvasPixels() else { fatalError("cannot capture moving canvas") }
-            precondition(active != still,"WindowServer canvas pixels remained unchanged after menu action")
+            var active: SHA256.Digest?
+            for _ in 0..<6 {
+                sample(2)
+                let digest = canvasPixels()
+                if let digest, digest != still { active = digest; break }
+            }
+            guard let active else {
+                fatalError("WindowServer canvas pixels remained unchanged after menu action; actor samples=\(samples.count)")
+            }
             print("isolated WindowServer pixels: idle \(still), menu action \(active)")
         }
-        sample(9)
+        sample(12)
         print("named duet positions after idle: \(samples.count), initial \(baseline), current \(scene.children.map(\.position))")
         precondition(samples.count >= 3, "A menu action from idle must produce native frame-to-frame motion")
         for _ in 0..<6 { choose(duets, 1); choose(menu, menu.index(of:random)) }

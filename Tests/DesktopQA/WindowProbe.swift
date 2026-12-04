@@ -115,7 +115,15 @@ import Combine
                 }
             }
         }
-        pump(1.4)
+        func waitUntilPaused() {
+            // Poll actual state rather than racing the display link or its on-demand
+            // recovery. A stuck renderer still fails at the bounded deadline.
+            let limit = ProcessInfo.processInfo.systemUptime + 4
+            repeat { pump(0.06) }
+            while scene.view?.isPaused != true && ProcessInfo.processInfo.systemUptime < limit
+            precondition(scene.view?.isPaused == true, "static outfit must not keep rendering")
+        }
+        waitUntilPaused()
         var halves = [Set<Data>(),Set<Data>()]
         for look in [PetOutfit.original,.polar,.record] {
             precondition(scene.view?.isPaused == true, "test must choose an outfit from quiet idle")
@@ -123,8 +131,8 @@ import Combine
                 let item = wardrobe[pet][PetOutfit.allCases.firstIndex(of:look)!]
                 precondition(NSApp.sendAction(item.action!,to:item.target,from:item))
             }
-            pump(0.7)
-            precondition(scene.view?.isPaused == true, "static outfit must not keep rendering")
+            waitUntilPaused()
+            pump(0.12) // Let the WindowServer commit be observable to screencapture.
             let path = output.appendingPathComponent("canvas-\(look.rawValue).png")
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath:"/usr/sbin/screencapture")

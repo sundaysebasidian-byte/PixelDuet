@@ -26,6 +26,8 @@ import SpriteKit
             for _ in 0..<frames where !view.isPaused {
                 scene.update(clock); scene.didFinishUpdate(); clock += 1.0/30
             }
+            // Let the deferred pause run after the simulated final frame callback.
+            RunLoop.main.run(until:Date().addingTimeInterval(0.02))
         }
         precondition(view.wantsLayer == nativeLayerPreference, "Do not replace SpriteKit's own renderer setup")
         precondition(view.allowsTransparency && scene.backgroundColor.alphaComponent == 0)

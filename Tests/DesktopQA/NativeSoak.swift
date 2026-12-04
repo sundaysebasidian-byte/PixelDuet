@@ -28,7 +28,9 @@ import Darwin
         desktop.stage.show()
         let canvas = scene.view!.window!
         let screen = canvas.screen!.visibleFrame
-        canvas.setFrameOrigin(CGPoint(x:screen.minX + 24,y:screen.minY + 17))
+        let offsetX = CommandLine.arguments.contains("--right-stage")
+            ? screen.maxX - canvas.frame.width - 24 : screen.minX + 24
+        canvas.setFrameOrigin(CGPoint(x: offsetX, y: screen.minY + 17))
         stage.syncHitPanels()
         scene.setBehavior(.playful)
         var starts = 0, restored = 0, previousView = scene.view
