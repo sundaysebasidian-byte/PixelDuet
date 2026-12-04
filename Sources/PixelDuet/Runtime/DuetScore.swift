@@ -18,7 +18,8 @@ struct DuetBeat: Equatable {
 struct DuetScore {
     let name: String, beats: [DuetBeat]
     init(_ name: String, _ beats: [DuetBeat]) { self.name = name; self.beats = beats }
-    static let solos = ["idle","blink","walk","run","jump","land","sit","sleep","wake","happy","sad","curious","startled","wave","stretch","focus","hot","lowPower","celebrate","yawn"]
+    static let solos = PetSpritePixels.poses
+    static func nextSolo(_ current: Int) -> Int { (current + 13) % solos.count }
     static let all: [DuetScore] = {
         typealias C = PetCue
         typealias B = DuetBeat
@@ -40,7 +41,25 @@ struct DuetScore {
             .init("Battery break", [B(0.68,C("lowPower",0.30),C("startled",0.77)),B(0.60,C("yawn",0.30),C("walk",0.62)),B(1.10,C("sleep",0.29),C("lowPower",0.61))]),
             .init("Double detective", [B(0.72,C("focus",0.15),C("curious",0.86)),B(0.76,C("walk",0.30),C("walk",0.72)),B(0.62,C("curious",0.36),C("focus",0.64)),B(0.52,C("celebrate",0.29,130),C("happy",0.72))]),
             .init("Hurdle lesson", [B(0.65,C("sit",0.25),C("run",0.55)),B(0.55,C("focus",0.25),C("jump",0.83,245)),B(0.58,C("jump",0.33,205),C("land",0.89)),B(0.58,C("land",0.34),C("wave",0.83))]),
-            .init("Sleepy contagion", [B(0.62,C("sit",0.26),C("yawn",0.74)),B(0.68,C("yawn",0.26),C("blink",0.71)),B(0.71,C("blink",0.29),C("sleep",0.68)),B(0.93,C("sleep",0.30),C("sleep",0.67))])
+            .init("Sleepy contagion", [B(0.62,C("sit",0.26),C("yawn",0.74)),B(0.68,C("yawn",0.26),C("blink",0.71)),B(0.71,C("blink",0.29),C("sleep",0.68)),B(0.93,C("sleep",0.30),C("sleep",0.67))]),
+            .init("Quiet applause", [B(0.80,C("bow",0.23),C("listen",0.84)),B(0.72,C("salute",0.29),C("nod",0.75)),B(0.86,C("blush",0.33),C("wave",0.67))]),
+            .init("Tiptoe tag", [B(0.80,C("tiptoe",0.08),C("peek",0.70)),B(0.72,C("peek",0.22),C("tiptoe",0.86)),B(0.86,C("pounce",0.40,180),C("prance",0.98,110))]),
+            .init("Kitchen band", [B(0.80,C("drum",0.25),C("listen",0.85)),B(0.72,C("drum",0.29),C("whistle",0.71)),B(0.86,C("sway",0.22),C("prance",0.78,100))]),
+            .init("Stage fright", [B(0.80,C("starstruck",0.12),C("bow",0.71)),B(0.72,C("shake",0.16),C("nod",0.66)),B(0.86,C("salute",0.24),C("blush",0.70))]),
+            .init("Windy afternoon", [B(0.80,C("sway",0.15),C("sway",0.79)),B(0.72,C("shuffle",0.34),C("shake",0.94)),B(0.86,C("land",0.33),C("giggle",0.88))]),
+            .init("Ripple dance", [B(0.80,C("nod",0.16),C("listen",0.68)),B(0.72,C("prance",0.26,120),C("nod",0.66)),B(0.86,C("bow",0.32),C("prance",0.82,145))]),
+            .init("Sneeze domino", [B(0.80,C("sneeze",0.20),C("startled",0.77,115)),B(0.72,C("blush",0.23),C("sneeze",0.86)),B(0.86,C("giggle",0.28),C("giggle",0.80))]),
+            .init("Quickstep", [B(0.80,C("shuffle",0.09),C("tiptoe",0.66)),B(0.72,C("prance",0.30,100),C("shuffle",0.85)),B(0.86,C("tiptoe",0.42),C("prance",0.97,125))]),
+            .init("Wish on a star", [B(0.80,C("ponder",0.21),C("starstruck",0.72)),B(0.72,C("starstruck",0.28),C("swoon",0.78)),B(0.86,C("swoon",0.27),C("nod",0.76))]),
+            .init("Before the leap", [B(0.80,C("pout",0.12),C("salute",0.79)),B(0.72,C("tiptoe",0.22),C("nod",0.77)),B(0.86,C("pounce",0.45,210),C("celebrate",0.91,130))]),
+            .init("Soft serenade", [B(0.80,C("whistle",0.13),C("ponder",0.76)),B(0.72,C("sway",0.27),C("blush",0.71)),B(0.86,C("bow",0.28),C("swoon",0.68))]),
+            .init("Lookout swap", [B(0.80,C("peek",0.04),C("salute",0.78)),B(0.72,C("listen",0.17),C("tiptoe",0.93)),B(0.86,C("salute",0.27),C("peek",0.87))]),
+            .init("Thunder drum", [B(0.80,C("listen",0.18),C("drum",0.70)),B(0.72,C("startled",0.09,150),C("drum",0.74)),B(0.86,C("shake",0.18),C("bow",0.77))]),
+            .init("Secret nod", [B(0.80,C("ponder",0.16),C("peek",0.83)),B(0.72,C("nod",0.29),C("nod",0.68)),B(0.86,C("tiptoe",0.06),C("shuffle",0.94))]),
+            .init("Comic rehearsal", [B(0.80,C("pout",0.14),C("giggle",0.74)),B(0.72,C("shake",0.24),C("blush",0.77)),B(0.86,C("giggle",0.31),C("bow",0.71))]),
+            .init("Pounce practice", [B(0.80,C("pounce",0.35,165),C("listen",0.81)),B(0.72,C("bow",0.37),C("pounce",0.64,185)),B(0.86,C("prance",0.23,100),C("salute",0.76))]),
+            .init("Dream waltz", [B(0.80,C("swoon",0.16),C("whistle",0.69)),B(0.72,C("sway",0.31),C("sway",0.78)),B(0.86,C("bow",0.25),C("bow",0.73))]),
+            .init("Encore", [B(0.80,C("drum",0.19),C("prance",0.82,140)),B(0.72,C("starstruck",0.32),C("salute",0.72)),B(0.86,C("bow",0.30),C("wave",0.74))])
         ]
     }()
 }
@@ -87,7 +106,23 @@ struct DuetHoldRest {
 
 /// Reduced motion has no moving poses between score changes; direct dragging remains responsive.
 enum DuetPacing {
-    static func fps(reduced: Bool, dragging: Bool) -> Int { reduced && !dragging ? 10 : 30 }
+    static func fps(reduced: Bool, dragging: Bool, moving: Bool = false, saving: Bool = false) -> Int {
+        if reduced && !dragging { return 10 }
+        if dragging || moving { return saving ? 30 : 60 }
+        return saving ? 15 : 30
+    }
+    static func walk(_ pose: String) -> Double {
+        switch pose {
+        case "run": return 0.40
+        case "walk", "prance", "pounce": return 0.26
+        case "tiptoe", "shuffle": return 0.17
+        default: return 0
+        }
+    }
+    static func horizontal(_ current: CGFloat, distance: CGFloat, dt: Double) -> CGFloat {
+        let target = max(-160, min(160, distance * 7))
+        return current + (target - current) * CGFloat(-expm1(-dt * 14))
+    }
     static func step(_ delta: TimeInterval, reduced: Bool) -> TimeInterval {
         // A 10 fps view advances in 100 ms steps. The normal 80 ms ceiling would
         // stretch a 2 s score to 2.5 s or longer, even on an unloaded computer.

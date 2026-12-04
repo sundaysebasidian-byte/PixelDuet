@@ -18,7 +18,7 @@ class ArtTests(unittest.TestCase):
     def test_meaningful_groups(self):
         for kind in KINDS:
             groups=[tuple(sprite(kind,p,f) for f in range(4)) for p in POSES]
-            self.assertGreaterEqual(len(set(groups)),16)
+            self.assertEqual(len(set(groups)),40)
             for p,frames in zip(POSES,groups):self.assertGreaterEqual(len(set(frames)),2,(kind,p))
     def test_motion_and_framing_contract(self):
         txt=(ROOT/'Sources/PixelDuet/Art/PetSpriteArt.swift').read_text()
@@ -39,6 +39,10 @@ class ArtTests(unittest.TestCase):
                     if not c:continue
                     x=2*(i%W)-W;y=H-2*(i//W+1)
                     self.assertTrue(left<=x and x+2<=left+width and bottom<=y and y+2<=bottom+height,(k,pose,f,x,y))
+    def test_legacy_frames_match_the_010_art(self):
+        import hashlib
+        original=b''.join(sprite(k,p,f) for k,p,f in itertools.product(KINDS,POSES[:20],range(4)))
+        self.assertEqual(hashlib.sha256(original).hexdigest(),'6252323003018dfff57018cb0b30877c2117794dd21ef9edee8c0aea24071934')
     def test_flat_resting_identity(self):
         for kind,k in [('orange',3),('cat',8)]:
             p=sprite(kind,'idle',0)
