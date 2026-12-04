@@ -6,6 +6,16 @@ import SpriteKit
     @MainActor static func main() {
         _ = NSApplication.shared
         let view = SKView(frame: NSRect(x: 0, y: 0, width: 308, height: 132))
+        let suite = "PixelDuet.MotionProbe." + UUID().uuidString
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        precondition(DuetBehavior.load(from:defaults) == .balanced)
+        DuetBehavior.quiet.save(to:defaults)
+        precondition(DuetBehavior.load(from:UserDefaults(suiteName:suite)!) == .quiet)
+        DuetBehavior.playful.save(to:defaults)
+        precondition(DuetBehavior.load(from:UserDefaults(suiteName:suite)!) == .playful)
+        defaults.set("future-mode",forKey:"PixelDuet.behavior")
+        precondition(DuetBehavior.load(from:defaults) == .balanced)
         let nativeLayerPreference = view.wantsLayer
         let scene = DuetScene(size: view.bounds.size)
         scene.setVisible(false)
@@ -64,10 +74,24 @@ import SpriteKit
         precondition(view.isPaused, "short ambient cue must settle and pause again")
         verifyRestTextures()
         verifyNativePixels()
+        scene.setBehavior(.quiet)
+        scene.ambient()
+        precondition(view.isPaused, "Quiet must not auto-play or wake an already quiet renderer")
+        scene.updateVitals(cpuPercent:nil,memoryPercent:nil,batteryPercent:9)
+        advance(40)
+        precondition(view.isPaused, "quiet low battery switches the face, not a dance")
+        precondition(sprites[0].texture === PetSpriteArt.texture(character:"orange",pose:"lowPower",frame:0))
+        precondition(sprites[1].texture === PetSpriteArt.texture(character:"cat",pose:"sleep",frame:0))
+        scene.updateVitals(cpuPercent:nil,memoryPercent:nil,batteryPercent:90)
+        advance(40)
+        verifyRestTextures()
+        scene.setBehavior(.balanced)
         scene.setVisible(false)
         scene.ambient()
         precondition(view.isPaused)
-        scene.setVisible(true); scene.setEnergySaving(true); advance(40)
+        scene.setVisible(true); advance(40)
+        scene.setEnergySaving(true)
+        precondition(view.isPaused, "changing a power setting should not wake an idle renderer")
         scene.ambient()
         precondition(view.isPaused, "battery saving suspends decorative motion")
         scene.triggerSolo(pet: 0, index: DuetScore.solos.firstIndex(of:"pounce")!)
@@ -80,6 +104,14 @@ import SpriteKit
         verifyRestTextures(reduced:true)
         scene.setReducedMotion(false); advance(40)
         precondition(view.isPaused)
+        scene.setBehavior(.playful)
+        precondition(view.isPaused, "changing behavior reschedules rather than drawing immediately")
+        let deadline = Date().addingTimeInterval(6.5)
+        while view.isPaused && Date() < deadline { RunLoop.main.run(until:Date().addingTimeInterval(0.05)) }
+        precondition(!view.isPaused, "the scheduled native ambient callback must wake SpriteKit")
+        advance(45)
+        precondition(view.isPaused)
+        scene.setBehavior(.quiet)
         let pickup = pets[0].position
         scene.beginDrag(pet:0,at:pickup)
         precondition(!view.isPaused && view.preferredFramesPerSecond == 60)
@@ -112,6 +144,6 @@ import SpriteKit
                 precondition(frames.allSatisfy { $0.size() == CGSize(width:32,height:28) && $0.filteringMode == .nearest })
             }
         }
-        print("SpriteKit: 320 frames; both pet colors and transparency; native ambient wake/rest, hide/show, saving, Reduce Motion and drag passed")
+        print("SpriteKit: 320 frames; both pet colors and transparency; persistent behavior, real ambient timer, quiet vital faces, native hide/show, saving, Reduce Motion and drag passed")
     }
 }

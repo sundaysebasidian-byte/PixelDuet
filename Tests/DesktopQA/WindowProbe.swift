@@ -11,17 +11,32 @@ import Combine
         verifyPresentation()
         verifyInputGeometry()
         if CommandLine.arguments.contains("--lifecycle") { verifyPresence() }
-        let app = DesktopApp()
+        if CommandLine.arguments.contains("--input") { verifyInput() }
+        let suite = "PixelDuet.DesktopProbe." + UUID().uuidString
+        let isolated = UserDefaults(suiteName: suite)!
+        defer { isolated.removePersistentDomain(forName: suite) }
+        let app = DesktopApp(behaviorDefaults: isolated)
         let menu = NSMenu()
         app.menuNeedsUpdate(menu)
-        let groups = menu.items.compactMap(\.submenu).map(\.items)
+        let submenus = menu.items.compactMap(\.submenu)
+        precondition(submenus.count == 5)
+        let groups = submenus.prefix(3).map(\.items)
+        let choices = submenus[3].items
+        precondition(choices.count == 3)
+        let quiet = choices.first { ($0.representedObject as? String) == DuetBehavior.quiet.rawValue }!
+        precondition(NSApp.sendAction(quiet.action!, to: quiet.target, from: quiet))
+        app.menuNeedsUpdate(menu)
+        precondition(quiet.state == .on && app.stage.scene.behavior == .quiet)
+        precondition(DesktopApp(behaviorDefaults: isolated).stage.scene.behavior == .quiet)
+        precondition(submenus[4].items.contains { $0.target is PixelDuetUpdater })
+
         precondition(groups.map(\.count) == [40, 40, 36], "missing selectable expressions/duets")
         precondition(groups.allSatisfy { Set($0.map(\.title)).count == $0.count })
         let actions = groups.flatMap { $0 }
         precondition(actions.allSatisfy { $0.action != nil && $0.target === app })
         for _ in 0..<20 {
             app.menuNeedsUpdate(menu)
-            let now = menu.items.compactMap(\.submenu).flatMap(\.items)
+            let now = menu.items.compactMap(\.submenu).prefix(3).flatMap(\.items)
             precondition(now.count == actions.count && zip(now, actions).allSatisfy { $0.0 === $0.1 })
         }
         let card = GlassVitalsWindow(state: VitalsPresentation(), onClose: {})
@@ -64,6 +79,102 @@ import Combine
         event("togglePets"); expect(true, false, 9)
         event("togglePets"); expect(false, false, 10)
         print("Desktop lifecycle: open card survives overlapping display/mac sleep; manual hide clears it; no extra sampling loops")
+    }
+
+    @MainActor private static func verifyInput() {
+        guard let screen = NSScreen.screens.first else { fatalError("input proof needs a display") }
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let originalWindows = Set(app.windows.map(\.windowNumber))
+        let desktop = DesktopApp()
+        let ready = Notification(name: NSApplication.didFinishLaunchingNotification, object: app)
+        desktop.applicationDidFinishLaunching(ready)
+        defer { desktop.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification, object: app)) }
+        desktop.stage.scene.setReducedMotion(true)
+        let area = screen.visibleFrame
+        let own = app.windows.filter { !originalWindows.contains($0.windowNumber) }
+        let canvas = own.first { $0.ignoresMouseEvents && $0.frame.size == DesktopStage.size }!
+        canvas.setFrameOrigin(CGPoint(x: area.midX - 150,y: area.midY - 70))
+        desktop.stage.syncHitPanels()
+        func pane(_ index: Int) -> NSWindow {
+            let frame = desktop.stage.anchor(for: index)
+            return own.first { !$0.ignoresMouseEvents && $0.frame == frame }!
+        }
+        func center(_ index: Int) -> CGPoint {
+            let frame = desktop.stage.anchor(for: index)
+            return CGPoint(x: frame.midX,y: frame.midY)
+        }
+        func advance(_ seconds: Double) {
+            let end = Date(timeIntervalSinceNow: seconds)
+            while let event = app.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) {
+                app.sendEvent(event)
+                if Date() >= end { break }
+            }
+        }
+        func mouse(_ type: NSEvent.EventType, _ panel: NSWindow, _ screen: CGPoint, option: Bool = false) {
+            let e = NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: screen),
+                                       modifierFlags: option ? .option : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            panel.sendEvent(e)
+        }
+        func tracking(_ type: NSEvent.EventType, _ panel: NSWindow) -> NSEvent {
+            NSEvent.enterExitEvent(with: type, location: .zero, modifierFlags: [],
+                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                                   context: nil, eventNumber: 1, trackingNumber: 0, userData: nil)!
+        }
+        func card() -> GlassVitalsWindow? { app.windows.compactMap { $0 as? GlassVitalsWindow }.first { $0.isVisible } }
+        var clicks = [Int]()
+        let performClick = desktop.stage.onClick
+        desktop.stage.onClick = { clicks.append($0); performClick?($0) }
+
+        // The real compositor acquires both targets, including after the renderer
+        // has idled, while the empty rectangle remains click-through.
+        advance(1)
+        precondition(desktop.stage.scene.view?.isPaused == true)
+        for i in 0..<2 {
+            let panel = pane(i)
+            precondition(NSWindow.windowNumber(at: center(i), belowWindowWithWindowNumber: 0) == panel.windowNumber)
+            let p = center(i)
+            mouse(.leftMouseDown, panel, p)
+            mouse(.leftMouseUp, panel, p)
+        }
+        precondition(clicks == [0,1] && card() == nil, "idle clicks must perform actions without toggling stats")
+        let fallThrough = CGPoint(x: canvas.frame.midX,y: canvas.frame.maxY - 8)
+        precondition(!own.contains { $0.windowNumber == NSWindow.windowNumber(at: fallThrough, belowWindowWithWindowNumber: 0) })
+
+        let first = pane(0)
+        first.contentView?.mouseEntered(with: tracking(.mouseEntered, first))
+        advance(0.24)
+        guard let glass = card() else { fatalError("hover must show vitals") }
+        first.contentView?.mouseExited(with: tracking(.mouseExited, first))
+        glass.mouseEntered(with: tracking(.mouseEntered, glass))
+        advance(0.32)
+        precondition(card() === glass)
+        glass.mouseExited(with: tracking(.mouseExited, glass))
+        advance(0.32)
+        precondition(card() == nil)
+
+        let start = center(0)
+        let origin = canvas.frame.origin
+        let target = CGPoint(x: area.maxX - 6,y: area.minY + 6)
+        mouse(.leftMouseDown, first, start)
+        mouse(.leftMouseDragged, first, target)
+        mouse(.leftMouseUp, first, target)
+        let intended = CGPoint(x: origin.x + target.x - start.x,y: origin.y + target.y - start.y)
+        precondition(canvas.frame.origin == DesktopPlacement.clamp(intended, size: canvas.frame.size, inside: area))
+        precondition(canvas.frame.origin != origin && clicks == [0,1], "drag isn't also a click")
+
+        // Mimic the OS losing an individual drag's mouse-up. The next press must
+        // release the stale held pose, and the other pet must be draggable.
+        let a = center(0)
+        mouse(.leftMouseDown, pane(0), a, option: true)
+        mouse(.leftMouseDragged, pane(0), CGPoint(x:a.x,y:a.y + 25), option: true)
+        let b = center(1)
+        mouse(.leftMouseDown, pane(1), b, option: true)
+        mouse(.leftMouseDragged, pane(1), CGPoint(x:b.x,y:b.y + 23), option: true)
+        precondition(center(1).y > b.y + 10, "second pet remained stuck after the lost release")
+        mouse(.leftMouseUp, pane(1), center(1), option: true)
+        print("desktop input: WindowServer targets after idle, click-only action, hover truth-table, click-through empty stage, drag to edge, lost release recovery")
     }
 
     @MainActor private static func verifyPresentation() {

@@ -27,6 +27,18 @@ import SpriteKit
     var drag: ((NSEvent) -> Void)?
     var up: ((NSEvent) -> Void)?
     var primaryAction: (() -> Void)?
+    var hover: ((Bool) -> Void)?
+    private var tracking: NSTrackingArea?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        tracking = area
+        addTrackingArea(area)
+    }
+    override func mouseEntered(with event: NSEvent) { hover?(true) }
+    override func mouseExited(with event: NSEvent) { hover?(false) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { down?(event) }
     override func mouseDragged(with event: NSEvent) { drag?(event) }
@@ -50,6 +62,8 @@ import SpriteKit
     private(set) var visible = false
     var onClick: ((Int) -> Void)?
     var onMove: (() -> Void)?
+    var onHover: ((Int, Bool) -> Void)?
+    var onDragStarted: (() -> Void)?
     private struct Gesture {
         let pet: Int
         let start: NSPoint
@@ -74,11 +88,15 @@ import SpriteKit
             hit.setAccessibilityRole(.button)
             hit.setAccessibilityLabel(index == 0 ? DuetCopy.pick("Orange pet", "橙色小宠")
                                              : DuetCopy.pick("Purple cat", "紫色猫猫"))
-            hit.setAccessibilityHelp(DuetCopy.pick("Show Mac vitals and change expression.", "查看 Mac 状态并变换表情。"))
+            hit.setAccessibilityHelp(DuetCopy.pick("Click to change expression; drag to move the pets.", "点按变换表情，拖动移动桌宠。"))
             hit.primaryAction = { [weak self] in self?.onClick?(index) }
             hit.down = { [weak self] event in self?.begin(index, event) }
             hit.drag = { [weak self] event in self?.drag(event) }
             hit.up = { [weak self] event in self?.end(event) }
+            hit.hover = { [weak self] inside in
+                guard let self, self.visible, self.gesture?.dragging != true else { return }
+                self.onHover?(index, inside)
+            }
             panel.contentView = hit
         }
         scene.onHitRegionsChanged = { [weak self] first, second in self?.update(first, second) }
@@ -101,8 +119,7 @@ import SpriteKit
     }
     func hide() {
         guard visible else { return }
-        if gesture?.dragging == true && gesture?.moveStage == false { scene.endDrag() }
-        gesture = nil
+        cancelGesture()
         visible = false
         scene.setVisible(false)
         for panel in inputPanels { panel.orderOut(nil) }
@@ -130,9 +147,10 @@ import SpriteKit
         let p = inputPanels[pet == 1 ? 1 : 0]
         return p.isVisible ? p.frame : NSRect(x: canvas.frame.midX, y: canvas.frame.midY, width: 1, height: 1)
     }
-    var usableScreen: NSRect {
-        (canvas.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? canvas.frame
+    func usableScreen(near point: NSPoint) -> NSRect {
+        (NSScreen.screens.first { $0.frame.contains(point) } ?? canvas.screen ?? NSScreen.main)?.visibleFrame ?? canvas.frame
     }
+
     func validatePosition() {
         let areas = NSScreen.screens.map(\.visibleFrame)
         if areas.contains(where: { $0.contains(canvas.frame) }) { return }
@@ -161,10 +179,19 @@ import SpriteKit
     private func eventPoint(_ event: NSEvent) -> NSPoint {
         event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
     }
+    private func cancelGesture() {
+        if gesture?.dragging == true && gesture?.moveStage == false { scene.endDrag() }
+        gesture = nil
+    }
+
     private func begin(_ pet: Int, _ event: NSEvent) {
+        // A space switch or click into another window can consume the previous
+        // release. Clear that held pose before the next press starts a gesture.
+        cancelGesture()
+        syncHitPanels()
         let p = eventPoint(event)
         gesture = Gesture(pet: pet, start: p, last: p, time: event.timestamp, origin: canvas.frame.origin,
-                          moveStage: event.modifierFlags.contains(.option))
+                          moveStage: !event.modifierFlags.contains(.option))
     }
     private func drag(_ event: NSEvent) {
         guard var g = gesture else { return }
@@ -173,10 +200,12 @@ import SpriteKit
         if !g.dragging {
             guard hypot(dx, dy) >= 3 else { return }
             g.dragging = true
+            gesture = g
+            onDragStarted?()
             if !g.moveStage { scene.beginDrag(pet: g.pet, at: pointInScene(g.start)) }
         }
         if g.moveStage {
-            let f = NSScreen.screens.first(where: { $0.frame.contains(p) })?.visibleFrame ?? usableScreen
+            let f = usableScreen(near: p)
             moveCanvas(to: NSPoint(x: g.origin.x + dx, y: g.origin.y + dy), in: f)
         } else {
             let now = pointInScene(p), before = pointInScene(g.last)

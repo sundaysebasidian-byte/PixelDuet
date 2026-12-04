@@ -6,6 +6,7 @@ import AppKit
 @MainActor final class DuetScene: SKScene {
     static let duoNames = DuetScore.all.map(\.name)
     static let soloNames = DuetScore.solos
+    private(set) var behavior: DuetBehavior = .balanced
     var onHitRegionsChanged: ((CGRect?, CGRect?) -> Void)?
     private let actors = [SKNode(), SKNode()]
     private let drawings = [SKSpriteNode(), SKSpriteNode()]
@@ -18,6 +19,7 @@ import AppKit
     private var saving = false, restPending = false
     private var dragOffset = CGPoint.zero
     private var holdRest = DuetHoldRest()
+    private var shouldPlayAutomatically: Bool { visible && !reduced && !saving && behavior != .quiet }
     private var idleTask: DispatchWorkItem?, idleCycle = 0, duoCycle = 0, soloCycle = [13,13]
     private var latch = DuetVitalsLatch(), condition = DuetVitalsLatch.Condition.neutral
     private var latestShown = DuetVitalsLatch.Condition.neutral, lastReaction = -Double.infinity
@@ -95,10 +97,14 @@ import AppKit
         restPending = false
         guard let v = view else { return }
         v.isPaused = true
-        guard visible, !reduced, !saving else { return }
-        idleCycle = (idleCycle + 1) % 120
+        scheduleAmbient()
+    }
+    private func scheduleAmbient() {
+        idleTask?.cancel(); idleTask = nil
+        guard shouldPlayAutomatically, dragged == nil, view?.isPaused == true,
+              let delay = behavior.delay(cycle:idleCycle) else { return }
         let task = DispatchWorkItem { [weak self] in self?.ambient() }
-        idleTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + Double(7 + idleCycle % 4),execute:task)
+        idleTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + delay,execute:task)
     }
     private var restingPoses: [String] {
         switch condition {
@@ -109,10 +115,11 @@ import AppKit
         }
     }
     func ambient() {
-        guard visible, !reduced, !saving, dragged == nil, view?.isPaused == true else { return }
+        guard shouldPlayAutomatically, dragged == nil, view?.isPaused == true else { return }
+        idleCycle = (idleCycle + 1) % 120
         // Short native draws between rest periods; enough time for every keyframe
         // without asking the desktop compositor to animate the rendering surface.
-        if idleCycle % 4 == 0 { triggerDuo() }
+        if behavior.playsDuet(cycle:idleCycle) { triggerDuo() }
         else { triggerSolo(pet:idleCycle % 2,index:[1,20,21,27,29,38][(idleCycle / 2) % 6],duration:0.54) }
     }
     func setVisible(_ enabled: Bool) {
@@ -126,16 +133,24 @@ import AppKit
             beats.removeAll(); goals = [nil,nil]; freePet = nil; poses = restingPoses
         }
     }
+    func setBehavior(_ newBehavior: DuetBehavior) {
+        guard behavior != newBehavior else { return }
+        behavior = newBehavior
+        // Changing a preference doesn't interrupt an explicit action or spend a frame.
+        scheduleAmbient()
+    }
     func setEnergySaving(_ enabled: Bool) {
         guard saving != enabled else { return }
         saving = enabled
-        if ready { wake() }
+        if view?.isPaused == true { scheduleAmbient() } else { refreshPacing() }
     }
     func setReducedMotion(_ enabled: Bool) {
         guard reduced != enabled else { return }; reduced = enabled
         if enabled {
             freePet = nil; goals = [nil,nil]
-            for n in actors { n.physicsBody?.velocity = .zero; n.position = CGPoint(x:n.position.x,y:restY) }
+            for (i,n) in actors.enumerated() where i != dragged {
+                n.physicsBody?.velocity = .zero; n.position = CGPoint(x:n.position.x,y:restY)
+            }
         }
         rendered = ["",""]; if ready { paint(0); wake() }
     }
@@ -184,11 +199,16 @@ import AppKit
         let next = latch.sample(cpu:cpuPercent,memory:memoryPercent,battery:batteryPercent)
         let changed = next != condition; condition = next
         guard visible, ready else { return }
-        if next == .neutral { latestShown = .neutral; if changed && beats.isEmpty && dragged == nil { wake() }; return }
-        guard next != latestShown, dragged == nil, beats.isEmpty, freePet == nil,
-              ProcessInfo.processInfo.systemUptime - lastReaction >= 45 else { return }
-        latestShown = next; lastReaction = ProcessInfo.processInfo.systemUptime
-        triggerDuo(index:next == .unplugSoon ? 14 : next == .crowded ? 12 : 11)
+        if next == .neutral || !shouldPlayAutomatically { latestShown = next }
+        guard dragged == nil, beats.isEmpty, freePet == nil else { return }
+        let time = ProcessInfo.processInfo.systemUptime
+        if next != latestShown && time - lastReaction >= 45 {
+            latestShown = next; lastReaction = time
+            triggerDuo(index:next == .unplugSoon ? 14 : next == .crowded ? 12 : 11)
+        } else if changed && view?.isPaused == true {
+            // Quiet and low-power modes keep their expressive face, not an automatic dance.
+            wake()
+        }
     }
     func currentHitRegions() -> (CGRect?, CGRect?) { (rect(0),rect(1)) }
     private func rect(_ i: Int) -> CGRect? {

@@ -1,5 +1,32 @@
 import Foundation
 
+enum DuetBehavior: String, CaseIterable {
+    case balanced, quiet, playful
+
+    private static let preferenceKey = "PixelDuet.behavior"
+
+    static func load(from defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey:preferenceKey).flatMap(Self.init(rawValue:)) ?? .balanced
+    }
+    func save(to defaults: UserDefaults = .standard) {
+        defaults.set(rawValue,forKey:Self.preferenceKey)
+    }
+    func delay(cycle: Int) -> Double? {
+        switch self {
+        case .balanced: return Double(7 + cycle % 4)
+        case .quiet: return nil
+        case .playful: return Double(4 + cycle % 3)
+        }
+    }
+    func playsDuet(cycle: Int) -> Bool {
+        switch self {
+        case .balanced: return cycle % 4 == 0
+        case .quiet: return false
+        case .playful: return cycle % 3 == 0
+        }
+    }
+}
+
 /// A stage direction for each actor: drawing, destination in the usable stage
 /// (0 = left, 1 = right), and optional takeoff speed in points per second.
 struct PetCue: Equatable {

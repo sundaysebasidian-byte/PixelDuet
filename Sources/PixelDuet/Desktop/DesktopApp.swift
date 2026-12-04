@@ -4,6 +4,8 @@ import AppKit
 @MainActor final class DesktopApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let stage = DesktopStage()
     let presentation = VitalsPresentation()
+    private let updates = PixelDuetUpdater()
+    private let behaviorDefaults: UserDefaults
     private var glass: GlassVitalsWindow?
     private var newestVitals = DisplayVitals()
     private var panelVisible: Bool { glass?.isVisible == true }
@@ -14,7 +16,17 @@ import AppKit
     private var userHidden = false
     private var activePet = 0
     private var restorePanel = false
+    private var panelPinned = false
+    private var hoveredPet: Int?
+    private var hoveringVitals = false
+    private var hoverWork: DispatchWorkItem?
     var onSamplerState: ((Bool, Bool) -> Void)?
+
+    init(behaviorDefaults: UserDefaults = .standard) {
+        self.behaviorDefaults = behaviorDefaults
+        super.init()
+        stage.scene.setBehavior(DuetBehavior.load(from: behaviorDefaults))
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -31,6 +43,8 @@ import AppKit
         item.menu = makeMenu()
         stage.onClick = { [weak self] pet in self?.click(pet: pet) }
         stage.onMove = { [weak self] in self?.alignPanelIfShown() }
+        stage.onHover = { [weak self] pet, inside in self?.hover(pet: pet, inside: inside) }
+        stage.onDragStarted = { [weak self] in self?.didStartDrag() }
         stage.installContextMenus(makeMenu)
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -45,11 +59,14 @@ import AppKit
         reduceMotionChanged()
         refreshPresence()
         if CommandLine.arguments.contains("--show-stats") { showPanel() }
+        updates.start()
     }
     func applicationWillTerminate(_ notification: Notification) {
+        updates.stop()
         onSamplerState?(false, false)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
+        hoverWork?.cancel()
         stage.hide()
         if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
     }
@@ -74,7 +91,11 @@ import AppKit
             if restorePanel { restorePanel = false; showPanel() }
             else { onSamplerState?(true, false) }
         } else {
-            restorePanel = !userHidden && panelVisible
+            restorePanel = !userHidden && panelVisible && panelPinned
+            hoverWork?.cancel()
+            hoveredPet = nil
+            hoveringVitals = false
+            panelPinned = false
             stage.hide()
             glass?.orderOut(nil)
             glass = nil  // Drop hosting and blur layers while the whole stage is hidden.
@@ -82,26 +103,64 @@ import AppKit
         }
     }
     private func click(pet: Int) {
-        activePet = pet
         stage.scene.triggerSolo(pet: pet)
-        if panelVisible { closePanel() } else { showPanel() }
     }
-    private func showPanel() {
+    private func hover(pet: Int, inside: Bool) {
+        if inside { hoveredPet = pet }
+        else if hoveredPet == pet { hoveredPet = nil }
+        updateHover()
+    }
+    private func didStartDrag() {
+        hoveredPet = nil
+        hoveringVitals = false
+        if !panelPinned { closePanel() }
+    }
+    private func updateHover() {
+        hoverWork?.cancel()
+        guard stage.visible, !panelPinned else { return }
+        let delay = hoveredPet == nil ? 0.24 : 0.16
+        let task = DispatchWorkItem { [weak self] in
+            guard let self, self.stage.visible, !self.panelPinned else { return }
+            if let pet = self.hoveredPet {
+                self.activePet = pet
+                self.showPanel(pinned: false)
+            } else if !self.hoveringVitals {
+                self.closePanel()
+            }
+        }
+        hoverWork = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: task)
+    }
+    private func showPanel(pinned: Bool = true) {
         if userHidden { userHidden = false; refreshPresence() }
         guard stage.visible else { return }
         if glass == nil {
-            glass = GlassVitalsWindow(state: presentation) { [weak self] in self?.closePanel() }
+            let window = GlassVitalsWindow(state: presentation) { [weak self] in self?.closePanel() }
+            window.onHover = { [weak self] inside in
+                self?.hoveringVitals = inside
+                self?.updateHover()
+            }
+            glass = window
         }
+        panelPinned = pinned
+        let wasVisible = panelVisible
+        let anchor = stage.anchor(for: activePet)
         presentation.accept(newestVitals)
-        glass?.show(near: stage.anchor(for: activePet), in: stage.usableScreen)
-        onSamplerState?(true, true)
+        glass?.show(near: anchor, in: stage.usableScreen(near: NSPoint(x: anchor.midX, y: anchor.midY)))
+        if !wasVisible { onSamplerState?(true, true) }
     }
     private func closePanel() {
+        hoverWork?.cancel()
+        hoveringVitals = false
+        panelPinned = false
+        guard panelVisible else { return }
         glass?.orderOut(nil)
         onSamplerState?(stage.visible, false)
     }
     private func alignPanelIfShown() {
-        if panelVisible { glass?.align(near: stage.anchor(for: activePet), in: stage.usableScreen) }
+        guard panelVisible else { return }
+        let anchor = stage.anchor(for: activePet)
+        glass?.align(near: anchor, in: stage.usableScreen(near: NSPoint(x: anchor.midX, y: anchor.midY)))
     }
     @objc private func powerModeChanged() {
         let lowBattery = newestVitals.onBatteryPower && (newestVitals.battery.map { $0 <= 20 } ?? false)
@@ -138,6 +197,12 @@ import AppKit
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu.items.isEmpty { buildMenu(menu) }
+        updates.refreshMenuItem(in: menu)
+        if let choices = menu.item(withTag: MenuTag.behavior.rawValue)?.submenu?.items {
+            for choice in choices {
+                choice.state = choice.representedObject as? String == stage.scene.behavior.rawValue ? .on : .off
+            }
+        }
         let pick = DuetCopy.pick
         menu.item(withTag: MenuTag.vitals.rawValue)?.title = panelVisible
             ? pick("Close Mac vitals", "关闭 Mac 状态") : pick("Show Mac vitals", "查看 Mac 状态")
@@ -151,7 +216,35 @@ import AppKit
         }
     }
 
-    private enum MenuTag: Int { case vitals = 1, pets, motion }
+    private enum MenuTag: Int { case vitals = 1, pets, motion, behavior }
+
+    @objc private func chooseBehavior(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let choice = DuetBehavior(rawValue: raw) else { return }
+        stage.scene.setBehavior(choice)
+        choice.save(to: behaviorDefaults)
+    }
+
+    private func createBehaviorMenu() -> NSMenuItem {
+        let title = DuetCopy.pick("Activity", "活跃度")
+        let root = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let submenu = NSMenu(title: title)
+        for choice in DuetBehavior.allCases {
+            let label: String
+            switch choice {
+            case .balanced: label = DuetCopy.pick("Balanced", "均衡")
+            case .quiet: label = DuetCopy.pick("Quiet", "安静")
+            case .playful: label = DuetCopy.pick("Playful", "活泼")
+            }
+            let item = NSMenuItem(title: label, action: #selector(chooseBehavior(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.rawValue
+            submenu.addItem(item)
+        }
+        root.tag = MenuTag.behavior.rawValue
+        root.submenu = submenu
+        return root
+    }
     private func buildMenu(_ menu: NSMenu) {
         func entry(_ title: String, _ selector: Selector, _ key: String = "") -> NSMenuItem {
             let it = NSMenuItem(title: title, action: selector, keyEquivalent: key)
@@ -180,6 +273,9 @@ import AppKit
         entry("", #selector(togglePets)).tag = MenuTag.pets.rawValue
         _ = entry(pick("Move pets to this display", "移到当前显示器"), #selector(resetLocation))
         entry(pick("Reduce motion", "减弱动态效果"), #selector(toggleReduce)).tag = MenuTag.motion.rawValue
+        menu.addItem(.separator())
+        menu.addItem(createBehaviorMenu())
+        menu.addItem(updates.makeMenuItem())
         menu.addItem(.separator())
         _ = entry(pick("Quit Pixel Duet", "退出 Pixel Duet"), #selector(quit), "q")
     }
