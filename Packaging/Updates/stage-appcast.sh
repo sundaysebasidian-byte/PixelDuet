@@ -6,10 +6,14 @@ if [[ $# != 4 ]]; then
   exit 2
 fi
 archive="$1"; tools="$2"; previous="$3"; out="$4"
-public="$(cd "$(dirname "$0")" && pwd)/public-ed25519.txt"
+updates="$(cd "$(dirname "$0")" && pwd)"
+public="$updates/public-ed25519.txt"
 : "${PIXEL_SPARKLE_ACCOUNT:?Provide the dedicated existing Pixel Duet Sparkle Keychain account}"
 : "${PIXEL_UPDATE_TEAM:?Provide the expected Apple Developer ID team}"
 [[ "$PIXEL_UPDATE_TEAM" =~ ^[A-Z0-9]{10}$ && ${archive##*/} == Pixel-Duet-macOS.zip && -f "$archive" && -f "$public" ]]
+git -C "$updates" show HEAD:Packaging/Updates/public-ed25519.txt | cmp -s - "$public" || {
+  echo "The update key on disk must match the reviewed, committed file." >&2; exit 1;
+}
 [[ "$out" = /* ]] || out="$PWD/$out"
 [[ ! -e "$out" && ! -L "$out" ]] || { echo "Choose a new, unused staging path." >&2; exit 1; }
 [[ "$(stat -f %z "$archive")" -le 16777216 ]] || { echo "ZIP exceeds the updater's limit." >&2; exit 1; }
@@ -21,6 +25,13 @@ key="$(cat "$public")"
 temp="$(mktemp -d "${TMPDIR:-/tmp}/pixelduet-appcast.XXXXXX")"
 trap 'rm -rf "$temp"' EXIT
 mkdir "$temp/unpacked"
+cp "$archive" "$temp/Pixel-Duet-macOS.zip"
+archive="$temp/Pixel-Duet-macOS.zip"
+[[ "$(stat -f %z "$archive")" -le 16777216 ]]
+if [[ "$previous" != --first-release ]]; then
+  cp "$previous" "$temp/previous.xml"
+  previous="$temp/previous.xml"
+fi
 ditto -x -k "$archive" "$temp/unpacked"
 app="$temp/unpacked/Pixel Duet.app"
 plist="$app/Contents/Info.plist"
@@ -87,5 +98,6 @@ PY
 "$tools/sign_update" --account "$PIXEL_SPARKLE_ACCOUNT" "$temp/appcast.xml"
 "$tools/sign_update" --account "$PIXEL_SPARKLE_ACCOUNT" --verify "$temp/appcast.xml"
 mkdir -m 700 "$out"
-cp "$temp/appcast.xml" "$out/"
+cp "$temp/appcast.xml" "$archive" "$out/"
+( cd "$out"; shasum -a 256 Pixel-Duet-macOS.zip > Pixel-Duet-macOS.zip.sha256 )
 printf '%s\n' "Verified local appcast: $out/appcast.xml" "Upload and verify matching tagged release ZIP before publishing the byte-identical feed."

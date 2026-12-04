@@ -11,5 +11,5 @@
 ## 后续发行
 
 1. 用 `Packaging/Updates/stage-appcast.sh` 从验收后的 ZIP 生成签名更新列表。它要求已验证的 Sparkle 2.10.1 工具目录和专用 `PIXEL_SPARKLE_ACCOUNT`；上一版参数必须是实际发布的签名列表，只有从未发布过列表才可传 `--first-release`。
-2. 先把 ZIP 上传到与版本完全对应的公开 GitHub Release。用无登录下载验证远端安装包 SHA-256 与本地相同，再把生成的 XML 原样发布至默认分支的 `updates/appcast.xml`。不要覆盖已发布版本的 ZIP，不要手工改签名后的 XML。
+2. 先把脚本输出的验收 ZIP 上传到与版本完全对应的公开 GitHub Release。用无登录下载验证远端安装包 SHA-256 与本地相同，再把生成的 XML 原样发布至默认分支的 `updates/appcast.xml`。不要覆盖已发布版本的 ZIP，不要手工改签名后的 XML。
 3. 用可回滚的隔离安装验收正常退出不安装、无网络立即安装并重开、坏签名或回退版本不安装。安装位置不可写时，遵循 macOS 的授权提示。验证未过则不发布或启用。
