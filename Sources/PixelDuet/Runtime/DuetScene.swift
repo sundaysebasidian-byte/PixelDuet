@@ -24,6 +24,7 @@ import AppKit
     private var saving = false, restPending = false
     private var restPause: DispatchWorkItem?
     private var dragOffset = CGPoint.zero
+    private var fallSpeed: [CGFloat] = [0, 0]
     private var holdRest = DuetHoldRest()
     private var shouldPlayAutomatically: Bool { visible && !reduced && !saving && behavior != .quiet }
     private var idleTask: DispatchWorkItem?, idleCycle = 0, duoCycle = 0, soloCycle = [13,13]
@@ -51,7 +52,8 @@ import AppKit
                 n.position = CGPoint(x:px(i == 0 ? 0.27 : 0.73),y:restY)
                 let b = SKPhysicsBody(rectangleOf:CGSize(width:38,height:44),center:CGPoint(x:0,y:-2))
                 b.allowsRotation = false; b.mass = 0.10; b.restitution = 0.12; b.friction = 0.52
-                b.linearDamping = 0.38; b.categoryBitMask = 1; b.collisionBitMask = 3
+                // Air drag and floor friction come from DuetPhysics, not uniform damping.
+                b.linearDamping = 0; b.categoryBitMask = 1; b.collisionBitMask = 3
                 n.physicsBody = b
             }
         }
@@ -63,7 +65,8 @@ import AppKit
     }
     private func installBounds() {
         let bounds = CGRect(x:0,y:floorY,width:max(1,size.width),height:max(1,size.height-floorY))
-        let b = SKPhysicsBody(edgeLoopFrom:bounds); b.categoryBitMask = 2; b.collisionBitMask = 1; b.restitution = 0.1
+        let b = SKPhysicsBody(edgeLoopFrom:bounds); b.categoryBitMask = 2; b.collisionBitMask = 1
+        b.restitution = 0; b.friction = 0
         physicsBody = b
     }
     override func didChangeSize(_ oldSize: CGSize) {
@@ -254,7 +257,9 @@ import AppKit
             let cue = i == 0 ? beat.orange : beat.cat
             if poses[i] != cue.pose { animationTime[i] = phase; poses[i] = cue.pose }
             goals[i] = reduced ? nil : px(cue.x)
-            if !reduced, cue.hop > 0, let body = actors[i].physicsBody {
+            // Take off only from support (floor or the other pet), never mid-air.
+            if !reduced, cue.hop > 0, let body = actors[i].physicsBody,
+               actors[i].position.y <= restY + 1.25 || abs(body.velocity.dy) < 1 {
                 body.velocity = CGVector(dx:body.velocity.dx,dy:CGFloat(cue.hop))
             }
         }
@@ -276,6 +281,7 @@ import AppKit
         }
     }
     func currentHitRegions() -> (CGRect?, CGRect?) { (rect(0),rect(1)) }
+    var dragPosition: CGPoint? { dragged.map { actors[$0].position } }
     private func rect(_ i: Int) -> CGRect? {
         guard ready else { return nil }; let p = actors[i].position
         return PetSpritePixels.hitBounds[i].offsetBy(dx:p.x.rounded(),dy:p.y.rounded())
@@ -335,6 +341,9 @@ import AppKit
         if dragged == nil {
             for i in 0..<2 {
                 guard let body = actors[i].physicsBody else { continue }
+                let airborne = actors[i].position.y > restY + 1.25
+                if !reduced && airborne { body.velocity = DuetPhysics.airDrag(body.velocity, dt: dt) }
+                fallSpeed[i] = body.velocity.dy
                 if let target = goals[i] {
                     let delta = target - actors[i].position.x
                     if abs(delta) <= 0.35 && abs(body.velocity.dx) <= 4 {
@@ -346,6 +355,8 @@ import AppKit
                     body.velocity = CGVector(dx:DuetPacing.horizontal(body.velocity.dx,distance:delta,dt:dt),dy:body.velocity.dy)
                 } else if freePet != i && body.velocity.dx != 0 {
                     body.velocity = CGVector(dx:0,dy:body.velocity.dy)
+                } else if !airborne && body.velocity.dx != 0 {
+                    body.velocity = CGVector(dx:DuetPhysics.slide(body.velocity.dx,dt:dt),dy:body.velocity.dy)
                 }
             }
         }
@@ -359,11 +370,24 @@ import AppKit
         var onFloor = true
         for i in 0..<2 {
             let n = actors[i], p = bounded(n.position)
+            let thrown = freePet == i && dragged == nil && !reduced
             if p != n.position {
                 if let b = n.physicsBody {
-                    b.velocity = CGVector(dx:p.x == n.position.x ? b.velocity.dx : 0,dy:p.y == n.position.y ? b.velocity.dy : 0)
+                    var v = b.velocity
+                    if p.x != n.position.x {
+                        v.dx = thrown ? DuetPhysics.rebound(v.dx,intoPositive:p.x < n.position.x,restitution:DuetPhysics.wallRestitution) : 0
+                    }
+                    if p.y < n.position.y {
+                        v.dy = thrown ? DuetPhysics.rebound(v.dy,intoPositive:true,restitution:DuetPhysics.ceilingRestitution) : 0
+                    } else if p.y > n.position.y { v.dy = 0 }
+                    b.velocity = v
                 }
                 n.position = p
+            }
+            // A hard landing bounces; SpriteKit's contact already stopped the fall.
+            if thrown, fallSpeed[i] < -1, p.y <= restY + 1.25, let b = n.physicsBody, b.velocity.dy > fallSpeed[i] * 0.5 {
+                b.velocity = CGVector(dx:b.velocity.dx,dy:DuetPhysics.landing(fallSpeed[i]))
+                fallSpeed[i] = 0
             }
             positionDrawing(i, at: CGPoint(x: p.x.rounded() - p.x, y: p.y.rounded() - p.y))
             if p.y > restY + 1.25 { onFloor = false }

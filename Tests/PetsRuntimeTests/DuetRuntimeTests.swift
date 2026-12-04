@@ -47,6 +47,46 @@ final class DuetRuntimeTests: XCTestCase {
         XCTAssertEqual(DuetPacing.horizontal(v,distance:100,dt:1.0/60),
                        DuetPacing.horizontal(0,distance:100,dt:1.0/30),accuracy:0.000001)
     }
+    func testAirDragIsQuadraticAndFrameRateIndependentEnough() {
+        let fast = DuetPhysics.airDrag(CGVector(dx:280,dy:0),dt:0.1)
+        let slow = DuetPhysics.airDrag(CGVector(dx:28,dy:0),dt:0.1)
+        XCTAssertLessThan(fast.dx/280,slow.dx/28)
+        var stepped = CGVector(dx:200,dy:-150)
+        for _ in 0..<6 { stepped = DuetPhysics.airDrag(stepped,dt:1.0/60) }
+        let once = DuetPhysics.airDrag(CGVector(dx:200,dy:-150),dt:0.1)
+        XCTAssertEqual(stepped.dx,once.dx,accuracy:1.5)
+        XCTAssertEqual(stepped.dx/stepped.dy,once.dx/once.dy,accuracy:0.0001)
+        XCTAssertEqual(DuetPhysics.airDrag(.zero,dt:1),.zero)
+    }
+    func testFloorFrictionStopsWithoutReversing() {
+        var dx: CGFloat = 260, t = 0.0
+        while dx > 0 { dx = DuetPhysics.slide(dx,dt:1.0/60); t += 1.0/60; XCTAssertGreaterThanOrEqual(dx,0) }
+        XCTAssertEqual(t,0.43,accuracy:0.05)
+        XCTAssertEqual(DuetPhysics.slide(-3,dt:1.0/60),0)
+    }
+    func testLandingsBounceOnlyWhenHard() {
+        XCTAssertEqual(DuetPhysics.landing(-120),0)
+        XCTAssertEqual(DuetPhysics.landing(40),0)
+        let hard = DuetPhysics.landing(-450), harder = DuetPhysics.landing(-900)
+        XCTAssertGreaterThan(hard,0); XCTAssertLessThan(hard,450*0.43)
+        XCTAssertEqual(harder,900*0.42,accuracy:0.001)
+        XCTAssertEqual(DuetPhysics.rebound(200,intoPositive:true,restitution:0.35),-70,accuracy:0.001)
+        XCTAssertEqual(DuetPhysics.rebound(-200,intoPositive:true,restitution:0.35),-200)
+    }
+    func testThrowUsesRecentAcceptedTravelNotOneNoisyEvent() {
+        var fling = DuetThrow()
+        // Whole-point jitter at 120 Hz around a steady 90 pt/s drag.
+        for k in 0..<12 {
+            let t = Double(k)/120
+            fling.add(CGPoint(x:(90*t + (k % 2 == 0 ? 0.4 : -0.4)).rounded(),y:50),at:t)
+        }
+        XCTAssertEqual(fling.velocity.dx,90,accuracy:25)
+        XCTAssertEqual(fling.velocity.dy,0)
+        fling.add(CGPoint(x:500,y:500),at:1)
+        XCTAssertEqual(fling.velocity,.zero,"a lone late sample is not a throw")
+        fling.add(CGPoint(x:400,y:500),at:0.5)
+        XCTAssertEqual(fling.velocity,.zero,"time going backwards starts over")
+    }
     func testPackedSpriteAtlasDecompressesEveryFrameWithoutOverrun() {
         let bytes = PetSpritePixels.runs
         XCTAssertEqual(PetSpritePixels.offsets.last,bytes.count)

@@ -78,7 +78,7 @@ import SpriteKit
         let origin: NSPoint
         let moveStage: Bool
         var dragging = false
-        var velocity = CGVector.zero
+        var fling = DuetThrow()
     }
     private var gesture: Gesture?
     private var inputRecovery: DispatchWorkItem?
@@ -338,17 +338,18 @@ import SpriteKit
             g.dragging = true
             gesture = g
             onDragStarted?()
-            if !g.moveStage { scene.beginDrag(pet: g.pet, at: pointInScene(g.start)) }
+            if !g.moveStage {
+                scene.beginDrag(pet: g.pet, at: pointInScene(g.start))
+                if let held = scene.dragPosition { g.fling.add(held, at: g.time) }
+            }
         }
         if g.moveStage {
             let f = usableScreen(near: p)
             moveCanvas(to: NSPoint(x: g.origin.x + dx, y: g.origin.y + dy), in: f)
         } else {
-            let before = scene.currentHitRegions()
             scene.moveDrag(to: pointInScene(p))
-            g.velocity = DesktopPlacement.releaseVelocity(from: g.pet == 0 ? before.0 : before.1,
-                        to: g.pet == 0 ? scene.currentHitRegions().0 : scene.currentHitRegions().1,
-                        elapsed: event.timestamp - g.time)
+            // Sample the accepted (wall-clamped, unrounded) position for the throw.
+            if let held = scene.dragPosition { g.fling.add(held, at: event.timestamp) }
         }
         g.time = event.timestamp
         gesture = g
@@ -360,7 +361,7 @@ import SpriteKit
         if g.dragging {
             if !g.moveStage {
                 let age = event.timestamp - g.time
-                scene.endDrag(velocity: (0..<0.10).contains(age) ? g.velocity : .zero)
+                scene.endDrag(velocity: (0..<0.10).contains(age) ? g.fling.velocity : .zero)
             }
         } else if !DesktopPlacement.isDrag(from:g.start,to:eventPoint(event)) {
             onClick?(g.pet)

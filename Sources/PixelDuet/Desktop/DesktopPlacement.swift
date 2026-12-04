@@ -13,14 +13,6 @@ enum DesktopPlacement {
         return dx*dx + dy*dy >= 9
     }
 
-    /// Measure movement the pet actually accepted, not pointer travel beyond a wall.
-    static func releaseVelocity(from before:CGRect?,to after:CGRect?,elapsed:TimeInterval) -> CGVector {
-        guard let before, let after, elapsed.isFinite, elapsed >= 0 else { return .zero }
-        let dt = max(elapsed,1.0/240)
-        return CGVector(dx: max(-260,min(260,(after.midX-before.midX)/dt)),
-                        dy: max(-280,min(280,(after.midY-before.midY)/dt)))
-    }
-
     /// The transparent borderless canvas is the content rectangle, the SpriteKit
     /// scene uses resizeFill and a bottom-left anchor. Both use logical points,
     /// including Retina and negative-origin screens. Clip before outward rounding.

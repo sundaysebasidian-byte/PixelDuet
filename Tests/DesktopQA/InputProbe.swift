@@ -62,11 +62,12 @@ import AppKit
         precondition(polls == released, "release check must stop, never remain as idle polling")
         print("3. Timed release recovery works after a swallowed mouse-up and stops")
 
-        let edge = CGRect(x:32,y:28,width:64,height:52)
-        precondition(DesktopPlacement.releaseVelocity(from:edge,to:edge,elapsed:0.012) == .zero)
-        let moved = edge.offsetBy(dx:10,dy:-10)
-        precondition(DesktopPlacement.releaseVelocity(from:edge,to:moved,elapsed:0.01) == CGVector(dx:260,dy:-280))
-        precondition(DesktopPlacement.releaseVelocity(from:edge,to:moved,elapsed:-0.01) == .zero)
+        var still = DuetThrow()
+        for k in 0..<6 { still.add(CGPoint(x:32,y:28),at:Double(k)*0.012) }
+        precondition(still.velocity == .zero)
+        var fast = DuetThrow()
+        for k in 0..<4 { fast.add(CGPoint(x:32+CGFloat(k)*10,y:80-CGFloat(k)*10),at:Double(k)*0.01) }
+        precondition(fast.velocity == CGVector(dx:260,dy:-280))
         print("4. Moving finger at a clamped edge injects no velocity; real travel preserves capped fling")
 
         stage.hide()
