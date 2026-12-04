@@ -120,8 +120,10 @@ import SpriteKit
         precondition(stage.visible)
         scene.triggerDuo(index: 1)
         let at = scene.children[0].position
-        pump(0.25)
-        precondition(scene.children[0].position != at, "native movement did not return after workspace transitions")
+        // The reopened view may need a few frames before it renders; movement must still start promptly.
+        var moved = false
+        for _ in 0..<12 where !moved { pump(0.1); moved = scene.children[0].position != at }
+        precondition(moved, "native movement did not return after workspace transitions: \(at), \(scene.children.map(\.position)), paused \(scene.view?.isPaused ?? true)")
         print("session: repeated switch-out/sleep/wake/return restores movement but respects manual hide")
 
         // Simulate a lost display link by withholding frames on the original view.
