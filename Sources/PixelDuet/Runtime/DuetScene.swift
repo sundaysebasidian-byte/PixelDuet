@@ -340,28 +340,27 @@ import AppKit
                 else { beats.removeAll(keepingCapacity:true); goals = [nil,nil]; poses = restingPoses; settle = 0; refreshPacing() }
             }
         }
-        if dragged == nil {
-            for i in 0..<2 {
-                guard let body = actors[i].physicsBody else { continue }
-                let airborne = actors[i].position.y > restY + 1.25
-                if !reduced && airborne { body.velocity = DuetPhysics.airDrag(body.velocity, dt: dt) }
-                fallSpeed[i] = body.velocity.dy
-                if let target = goals[i] {
-                    let delta = target - actors[i].position.x
-                    if abs(delta) <= 0.35 && abs(body.velocity.dx) <= 4 {
-                        goals[i] = nil
-                        body.velocity = CGVector(dx:0,dy:body.velocity.dy)
-                        refreshPacing()
-                        continue
-                    }
-                    body.velocity = CGVector(dx:DuetPacing.horizontal(body.velocity.dx,distance:delta,dt:dt),dy:body.velocity.dy)
-                } else if freePet != i && !beats.isEmpty && body.velocity.dx != 0 {
-                    // A running score owns horizontal placement.
+        // The held pet is kinematic; the other keeps drag and friction while it is pushed.
+        for i in 0..<2 where i != dragged {
+            guard let body = actors[i].physicsBody else { continue }
+            let airborne = actors[i].position.y > restY + 1.25
+            if !reduced && airborne { body.velocity = DuetPhysics.airDrag(body.velocity, dt: dt) }
+            fallSpeed[i] = body.velocity.dy
+            if let target = goals[i] {
+                let delta = target - actors[i].position.x
+                if abs(delta) <= 0.35 && abs(body.velocity.dx) <= 4 {
+                    goals[i] = nil
                     body.velocity = CGVector(dx:0,dy:body.velocity.dy)
-                } else if !airborne && body.velocity.dx != 0 {
-                    // Otherwise a pet bumped by a throw slides and stops by friction.
-                    body.velocity = CGVector(dx:DuetPhysics.slide(body.velocity.dx,dt:dt),dy:body.velocity.dy)
+                    refreshPacing()
+                    continue
                 }
+                body.velocity = CGVector(dx:DuetPacing.horizontal(body.velocity.dx,distance:delta,dt:dt),dy:body.velocity.dy)
+            } else if freePet != i && !beats.isEmpty && body.velocity.dx != 0 {
+                // A running score owns horizontal placement.
+                body.velocity = CGVector(dx:0,dy:body.velocity.dy)
+            } else if !airborne && body.velocity.dx != 0 {
+                // Otherwise a pet bumped by a throw slides and stops by friction.
+                body.velocity = CGVector(dx:DuetPhysics.slide(body.velocity.dx,dt:dt),dy:body.velocity.dy)
             }
         }
         if beats.isEmpty { settle += wall }
