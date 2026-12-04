@@ -1,8 +1,24 @@
 import AppKit
 import SpriteKit
 import Darwin
+import CryptoKit
 
 @main enum NativeSoak {
+    /// Capture only the test window. Hash decoded pixels, not PNG timestamps/metadata.
+    private nonisolated static func capture(_ window: Int) -> SHA256.Digest? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("duet-soak-\(UUID()).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = ["-x", "-o", "-l", String(window), url.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run(); process.waitUntilExit() } catch { return nil }
+        guard process.terminationStatus == 0, let data = try? Data(contentsOf: url),
+              let image = NSBitmapImageRep(data: data), let bytes = image.bitmapData else { return nil }
+        return SHA256.hash(data: Data(bytes: bytes, count: image.bytesPerRow * image.pixelsHigh))
+    }
+
     @MainActor static func main() {
         setbuf(stdout,nil)
         let sys = NSApplication.shared
@@ -40,6 +56,35 @@ import Darwin
         let args = CommandLine.arguments
         let noInteractions = args.contains("--ambient-only")
         let explicitSaving = args.contains("--cycle-power")
+        let observePixels = args.contains("--pixels")
+        precondition(!observePixels || CGPreflightScreenCaptureAccess(), "pixel soak needs existing capture permission")
+        let windowID = canvas.windowNumber
+        var saving = false
+        var lastPixelProgress = now(), lastPixelRead = now(), lastPixelCheck = -Double.infinity
+        var lastPixels: SHA256.Digest?, pixelReads = 0, pixelChanges = 0, captureInFlight = false
+        var maxPixelGap = 0.0, captureFailures = 0, keepSampling = true
+        let pixelQueue = DispatchQueue(label: "test.pixel-duet.canvas")
+        func watchPixels() {
+            guard observePixels, !captureInFlight, now() - lastPixelCheck >= 0.75 else { return }
+            captureInFlight = true
+            lastPixelCheck = now()
+            pixelQueue.async {
+                let result = capture(windowID)
+                DispatchQueue.main.async {
+                    captureInFlight = false
+                    guard keepSampling else { return }
+                    guard let result else { captureFailures += 1; return }
+                    pixelReads += 1
+                    lastPixelRead = now()
+                    if let lastPixels, lastPixels != result {
+                        maxPixelGap = max(maxPixelGap, now() - lastPixelProgress)
+                        lastPixelProgress = now()
+                        pixelChanges += 1
+                    }
+                    lastPixels = result
+                }
+            }
+        }
         func peakMemory() -> UInt64 {
             var info = task_vm_info_data_t()
             var n = mach_msg_type_number_t(MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size)
@@ -51,6 +96,14 @@ import Darwin
         minFootprint = peakMemory()
         let timer = Timer(timeInterval:0.15,repeats:true) { timer in
             MainActor.assumeIsolated {
+                watchPixels()
+                if observePixels {
+                    precondition(now() - lastPixelRead < 10, "test canvas could no longer be captured")
+                    if !saving {
+                        precondition(now() - lastPixelProgress < 22, "WindowServer canvas stayed static for at least 22 seconds")
+                    }
+                }
+                if !saving { precondition(now() - lastActiveTime < 22, "render callback unexpectedly stopped") }
                 if previousView !== scene.view { restored += 1; previousView = scene.view }
                 guard scene.view!.isPaused == false else {
                     if now() - lastActiveTime > 11 && now() - lastWarning > 3 && !explicitSaving {
@@ -81,7 +134,9 @@ import Darwin
                 let center = CGPoint(x:rect.midX,y:rect.midY)
                 let target = NSApp.windows.first { $0.frame == rect }
                 if let target {
-                    if NSWindow.windowNumber(at:center,belowWindowWithWindowNumber:0) != target.windowNumber {
+                    let hit = NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0)
+                    let otherHit = NSApp.windows.first { $0.isVisible && $0.frame == stage.anchor(for: 1) }
+                    if hit != target.windowNumber && hit != otherHit?.windowNumber {
                         lost += 1
                         if lost < 9 { emit("hit lost pos=\(pos), frame=\(rect)") }
                     }
@@ -107,7 +162,12 @@ import Darwin
                     _ = desktop.perform(NSSelectorFromString("screensWake"))
                     _ = desktop.perform(NSSelectorFromString("activeSpaceChanged"))
                     transitions += 1
-                    if explicitSaving { scene.setEnergySaving((transitions % 2) == 1) }
+                    if explicitSaving {
+                        saving = (transitions % 2) == 1
+                        scene.setEnergySaving(saving)
+                        lastActiveTime = now()
+                        lastPixelProgress = now()
+                    }
                 }
                 if crossed % 3 == 1 {
                     let menu = NSMenu()
@@ -125,6 +185,41 @@ import Darwin
             }
         }
         timer.invalidate()
+        keepSampling = false
+        precondition(!observePixels || (pixelReads > 10 && pixelChanges > 3 && now() - lastPixelProgress < 22),
+                     "the long run did not provide ongoing visible pixel changes")
+        if observePixels {
+            func pump(_ seconds: Double) {
+                let end = now() + seconds
+                while now() < end { CFRunLoopRunInMode(.defaultMode, 0.04, false) }
+            }
+            scene.setEnergySaving(false)
+            scene.setBehavior(.quiet)
+            pump(4.5)
+            precondition(scene.view?.isPaused == true)
+            guard let resting = capture(windowID) else { fatalError("final resting canvas missing") }
+            let menu = NSMenu()
+            desktop.menuNeedsUpdate(menu)
+            let duets = menu.items.compactMap(\.submenu).first {
+                ($0.items.first?.representedObject as? [Int])?.first == 2
+            }!
+            duets.performActionForItem(at: 1)
+            var changed = Set<SHA256.Digest>()
+            for _ in 0..<12 where changed.count < 2 {
+                pump(0.15)
+                if let frame = capture(windowID), frame != resting { changed.insert(frame) }
+            }
+            precondition(changed.count >= 2, "after soak, a native menu action must visibly advance through multiple frames")
+            let from = CGPoint(x: stage.anchor(for: 0).midX, y: stage.anchor(for: 0).midY)
+            let local = NSApp.windows.first { $0.isVisible && $0.frame == stage.anchor(for: 0) }!
+            let x = from.x > screen.midX ? -32.0 : 32.0
+            let to = CGPoint(x: from.x + x, y: from.y + 32)
+            let origin = canvas.frame.origin
+            mouse(.leftMouseDown, local, from); mouse(.leftMouseDragged, local, to); mouse(.leftMouseUp, local, to)
+            precondition(canvas.frame.origin == CGPoint(x: origin.x + x, y: origin.y + 32),
+                         "after soak, the visible pet no longer moves with an ordinary drag")
+            emit("WindowServer samples=\(pixelReads) changes=\(pixelChanges) captureFailures=\(captureFailures) maxPixelGap=\(maxPixelGap)s; final menu changed at least two frames, native drag moved 32pt")
+        }
         stage.hide()
         defaults.removePersistentDomain(forName:suite)
         emit("done: updates=\(count) moving=\(motions) idle=\(waits) mismatch=\(lost) clicks=\(clicks) interactions=\(crossed) max stationary burst=\(staleWorst) bursts=\(starts) estimated max gap=\(maxFrameGap)s replaced view=\(restored) memory MiB=\(minFootprint/1_048_576)…\(maxFootprint/1_048_576)")
