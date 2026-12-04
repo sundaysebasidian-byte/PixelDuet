@@ -48,17 +48,15 @@ codesign --verify --deep --strict -R '=identifier "com.sebasidian.pixelduet"' "$
 codesign -d --verbose=4 "$app" 2>&1 | grep -F 'Signature=adhoc' >/dev/null
 [[ "$(plutil -extract PixelUpdateLocalChannel raw "$plist")" == true ]]
 [[ "$(plutil -extract SUPublicEDKey raw "$plist")" == "$key" ]]
-signature="$("$tools/sign_update" --account "$PIXEL_LOCAL_SPARKLE_ACCOUNT" -p "$archive")"
-"$tools/sign_update" --account "$PIXEL_LOCAL_SPARKLE_ACCOUNT" --verify "$archive" "$signature"
-python3 - "$plist" "$archive" "$previous" "$signature" "$temp/local-appcast.xml" <<'PY'
-import base64
+# Reject bad metadata and old builds before requesting a private-key signature.
+python3 - "$plist" "$archive" "$previous" "$temp/local-appcast.xml" <<'PY'
 import plistlib
 import re
 import sys
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-plist, archive, previous, signature, out = sys.argv[1:]
+plist, archive, previous, out = sys.argv[1:]
 meta = plistlib.loads(Path(plist).read_bytes())
 flags = dict(SURequireSignedFeed=True, SUVerifyUpdateBeforeExtraction=True, SUAllowsAutomaticUpdates=False,
              SUAutomaticallyUpdate=False, SUEnableAutomaticChecks=False, SUEnableSystemProfiling=False,
@@ -74,8 +72,8 @@ def valid(v, b):
     return len(v) <= 128 and re.fullmatch(semver, v) and re.fullmatch(numeric, b)
 
 version, build = meta["CFBundleShortVersionString"], meta["CFBundleVersion"]
-if not valid(version, build) or len(base64.b64decode(signature, validate=True)) != 64:
-    raise SystemExit("Invalid app version, build or package signature.")
+if not valid(version, build):
+    raise SystemExit("Invalid app version or build.")
 if previous != "--first-release":
     items = ET.parse(previous).findall("./channel/item")
     if len(items) != 1:
@@ -99,9 +97,24 @@ ET.SubElement(item, f"{{{ns}}}shortVersionString").text = version
 ET.SubElement(item, f"{{{ns}}}minimumSystemVersion").text = meta["LSMinimumSystemVersion"]
 ET.SubElement(item, "enclosure", url=f"https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/v{version}/Pixel-Duet-local-macOS.zip",
               length=str(Path(archive).stat().st_size), type="application/octet-stream",
-              attrib={f"{{{ns}}}installationType": "application", f"{{{ns}}}edSignature": signature})
+              attrib={f"{{{ns}}}installationType": "application", f"{{{ns}}}edSignature": "__PIXEL_DUET_ARCHIVE_SIGNATURE__"})
 ET.indent(rss)
 Path(out).write_bytes(ET.tostring(rss, encoding="utf-8", xml_declaration=True) + b"\n")
+PY
+signature="$("$tools/sign_update" --account "$PIXEL_LOCAL_SPARKLE_ACCOUNT" -p "$archive")"
+"$tools/sign_update" --account "$PIXEL_LOCAL_SPARKLE_ACCOUNT" --verify "$archive" "$signature"
+python3 - "$temp/local-appcast.xml" "$signature" <<'PY'
+import base64
+import sys
+from pathlib import Path
+
+p = Path(sys.argv[1])
+signature = sys.argv[2].encode("ascii")
+data = p.read_bytes()
+marker = b"__PIXEL_DUET_ARCHIVE_SIGNATURE__"
+if len(base64.b64decode(signature, validate=True)) != 64 or data.count(marker) != 1:
+    raise SystemExit("Unexpected archive signature or feed template.")
+p.write_bytes(data.replace(marker, signature))
 PY
 "$tools/sign_update" --account "$PIXEL_LOCAL_SPARKLE_ACCOUNT" "$temp/local-appcast.xml"
 "$tools/sign_update" --account "$PIXEL_LOCAL_SPARKLE_ACCOUNT" --verify "$temp/local-appcast.xml"
