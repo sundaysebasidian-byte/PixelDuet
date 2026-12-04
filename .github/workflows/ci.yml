@@ -34,6 +34,10 @@ jobs:
           "$RUNNER_TEMP/placement"
           swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/TextureProbe.swift -o "$RUNNER_TEMP/texture"
           for i in 1 2 3; do "$RUNNER_TEMP/texture"; done
+      - name: Desktop window and menu probes
+        continue-on-error: true
+        timeout-minutes: 8
+        run: sh Tests/DesktopQA/run-mac.sh --duets --resume
       - name: Upload renders
         uses: actions/upload-artifact@v4
         with:
