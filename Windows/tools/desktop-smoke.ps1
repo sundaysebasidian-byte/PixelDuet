@@ -1,0 +1,78 @@
+﻿# Isolated desktop acceptance for the shipped binary. Only PixelDuet windows receive
+# button messages. The pointer is restored and no running copy is interrupted.
+param([Parameter(Mandatory)][string]$Exe,[Parameter(Mandatory)][string]$Evidence)
+$ErrorActionPreference='Stop'
+$Exe=(Resolve-Path -LiteralPath $Exe).Path
+New-Item -ItemType Directory -Path $Evidence -Force|Out-Null
+$Evidence=(Resolve-Path -LiteralPath $Evidence).Path
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class DuetSmoke {
+  [StructLayout(LayoutKind.Sequential)]public struct P{public int X,Y;}
+  [StructLayout(LayoutKind.Sequential)]public struct R{public int L,T,Rt,B;}
+  [DllImport("user32",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string n);
+  [DllImport("user32",CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr w,StringBuilder b,int n);
+  [DllImport("user32")]public static extern uint GetWindowThreadProcessId(IntPtr w,out uint id);
+  [DllImport("user32")]public static extern bool IsWindowVisible(IntPtr w);
+  [DllImport("user32")]public static extern bool GetWindowRect(IntPtr w,out R r);
+  [DllImport("user32")]public static extern bool SetCursorPos(int x,int y);
+  [DllImport("user32")]public static extern bool GetCursorPos(out P p);
+  [DllImport("user32")]public static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32")]public static extern bool PostMessage(IntPtr w,uint m,IntPtr a,IntPtr b);
+  [DllImport("user32")]public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  [DllImport("user32")]public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("user32")]public static extern bool PrintWindow(IntPtr w,IntPtr dc,uint flags);
+  [DllImport("user32")]public static extern uint GetDpiForWindow(IntPtr w);
+  public static int Owner(IntPtr w){uint p;GetWindowThreadProcessId(w,out p);return (int)p;}
+  public static R Bounds(IntPtr w){R r;GetWindowRect(w,out r);return r;}
+  public static P Cursor(){P p;GetCursorPos(out p);return p;}
+  public static bool Hit(IntPtr h,int x,int y){P p=new P();p.X=x;p.Y=y;return WindowFromPoint(p)==h;}
+  public static void Message(IntPtr h,uint m,int a){PostMessage(h,m,(IntPtr)a,IntPtr.Zero);}
+  public static string Title(IntPtr h){var b=new StringBuilder(512);GetWindowText(h,b,b.Capacity);return b.ToString();}
+  public static void Photo(IntPtr h,string path){R r=Bounds(h);using(var b=new Bitmap(r.Rt-r.L,r.B-r.T))using(var g=Graphics.FromImage(b)){IntPtr dc=g.GetHdc();bool ok;try{ok=PrintWindow(h,dc,1);}finally{g.ReleaseHdc(dc);}if(!ok)throw new Exception("PrintWindow failed");b.Save(path,ImageFormat.Png);}}
+  public delegate bool E(IntPtr w,IntPtr p);
+  [DllImport("user32")] static extern bool EnumWindows(E e,IntPtr p);
+  public static IntPtr Card(int pid){IntPtr found=IntPtr.Zero;EnumWindows((w,p)=>{if(Owner(w)==pid&&Title(w).StartsWith("Pixel Duet • CPU")){found=w;return false;}return true;},IntPtr.Zero);return found;}
+}
+'@
+$prefix='PixelDuet.Win32.Desktop';$zero=[IntPtr]::Zero
+if([DuetSmoke]::FindWindow($prefix,'PixelDuet.Controller') -ne $zero){throw 'A copy is already running; the smoke test did not touch it.'}
+$oldDPI=[DuetSmoke]::SetThreadDpiAwarenessContext([IntPtr](-4));$original=[DuetSmoke]::Cursor();$proc=$null
+$fixture=Join-Path $Evidence 'isolated-user';$profile=Join-Path $fixture 'PixelDuet';New-Item -ItemType Directory -Path $profile -Force|Out-Null
+# Quiet ensures a resting pet remains targetable during pointer assertions.
+[IO.File]::WriteAllText((Join-Path $profile 'preferences.json'),'{"Behavior":1}',(New-Object Text.UTF8Encoding($false)))
+function Wait-Until($operation,$reason){for($n=0;$n -lt 100;$n++){if(&$operation){return};Start-Sleep -Milliseconds 60};throw $reason}
+try{
+ $cfg=New-Object Diagnostics.ProcessStartInfo;$cfg.FileName=$Exe;$cfg.UseShellExecute=$false;$cfg.EnvironmentVariables['LOCALAPPDATA']=$fixture;$proc=[Diagnostics.Process]::Start($cfg)
+ Wait-Until { $h=[DuetSmoke]::FindWindow($prefix,'PixelDuet.Controller');$h -ne $zero -and [DuetSmoke]::Owner($h) -eq $proc.Id } 'Controller did not start'
+ $ctl=[DuetSmoke]::FindWindow($prefix,'PixelDuet.Controller')
+ $orange=[DuetSmoke]::FindWindow($prefix,'Pixel Duet · Orange');$cat=[DuetSmoke]::FindWindow($prefix,'Pixel Duet · Cat');foreach($pet in @($orange,$cat)){if([DuetSmoke]::Owner($pet) -ne $proc.Id -or ![DuetSmoke]::IsWindowVisible($pet)){throw 'A pet window is absent'}}
+ $r=[DuetSmoke]::Bounds($orange);$x=[int](($r.L+$r.Rt)/2);$y=[int](($r.T+$r.B)/2);if(![DuetSmoke]::Hit($orange,$x,$y)){throw 'Pet center not hit on this desktop (locked or occluded?)'}
+ [DuetSmoke]::SetCursorPos($x,$y)|Out-Null
+ Wait-Until {$c=[DuetSmoke]::Card($proc.Id);$c -ne $zero -and [DuetSmoke]::IsWindowVisible($c)} 'Hover did not show vitals'
+ $card=[DuetSmoke]::Card($proc.Id);$cr=[DuetSmoke]::Bounds($card);[DuetSmoke]::SetCursorPos([int](($cr.L+$cr.Rt)/2),[int](($cr.T+$cr.B)/2))|Out-Null
+ Start-Sleep -Milliseconds 850
+ if(![DuetSmoke]::IsWindowVisible($card)){throw 'Card incorrectly disappeared on pet-to-card hover'}
+ [DuetSmoke]::Photo($card,(Join-Path $Evidence 'vitals.png'));$reading=[DuetSmoke]::Title($card)
+ [DuetSmoke]::SetCursorPos($x-120,$y-170)|Out-Null;Wait-Until {![DuetSmoke]::IsWindowVisible($card)} 'Card stayed open after leaving both windows'
+ [DuetSmoke]::Photo($orange,(Join-Path $Evidence 'orange.png'));[DuetSmoke]::Photo($cat,(Join-Path $Evidence 'cat.png'))
+ [DuetSmoke]::SetCursorPos($x,$y)|Out-Null;[DuetSmoke]::Message($orange,0x201,1);Start-Sleep -Milliseconds 90;[DuetSmoke]::Message($orange,0x202,0)
+ Start-Sleep -Milliseconds 280;[DuetSmoke]::Photo($orange,(Join-Path $Evidence 'orange-click.png'))
+ if((Get-FileHash (Join-Path $Evidence 'orange.png')).Hash -eq (Get-FileHash (Join-Path $Evidence 'orange-click.png')).Hash){throw 'Click did not change rendered artwork'}
+ Start-Sleep -Milliseconds 1800;$r=[DuetSmoke]::Bounds($orange);$x=[int](($r.L+$r.Rt)/2);$y=[int](($r.T+$r.B)/2);[DuetSmoke]::SetCursorPos($x,$y)|Out-Null;[DuetSmoke]::Message($orange,0x201,1)
+ Start-Sleep -Milliseconds 120;[DuetSmoke]::SetCursorPos($x-45,$y-38)|Out-Null;Start-Sleep -Milliseconds 150;[DuetSmoke]::Message($orange,0x202,0)
+ Wait-Until {[math]::Abs([DuetSmoke]::Bounds($orange).L-$r.L) -gt 15} 'Drag did not move the pair'
+ [DuetSmoke]::Message($ctl,0x218,18);Start-Sleep -Milliseconds 180
+ $r=[DuetSmoke]::Bounds($orange);[DuetSmoke]::SetCursorPos([int](($r.L+$r.Rt)/2),[int](($r.T+$r.B)/2))|Out-Null
+ Wait-Until {[DuetSmoke]::IsWindowVisible([DuetSmoke]::Card($proc.Id))} 'Hover unavailable after simulated resume notification'
+ $proc.Refresh();[ordered]@{ExecutableSHA256=(Get-FileHash $Exe).Hash;Input='real cursor, button messages only to test-owned HWNDs';Resume='simulated power notification, no machine sleep';DPI=[DuetSmoke]::GetDpiForWindow($orange);Vitals=$reading;WorkingSetBytes=$proc.WorkingSet64;PrivateBytes=$proc.PrivateMemorySize64;Pass=$true}|ConvertTo-Json|Set-Content -Encoding UTF8 (Join-Path $Evidence 'result.json')
+}finally{
+ [DuetSmoke]::SetCursorPos($original.X,$original.Y)|Out-Null
+ if($proc -and !$proc.HasExited){$h=[DuetSmoke]::FindWindow($prefix,'PixelDuet.Controller');if([DuetSmoke]::Owner($h) -eq $proc.Id){[DuetSmoke]::Message($h,0x10,0)};if(!$proc.WaitForExit(3000)){$proc.Kill()}}
+ if($oldDPI -ne $zero){[DuetSmoke]::SetThreadDpiAwarenessContext($oldDPI)|Out-Null}
+}

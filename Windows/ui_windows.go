@@ -265,6 +265,20 @@ func track(h uintptr) {
 	a.H = h
 	call(u, "TrackMouseEvent", ptr(&a))
 }
+func recoverInput() {
+	if down >= 0 {
+		endDrag(down, false)
+	}
+	hot = -1
+	leaveAt = time.Time{}
+	pinned = false
+	closeCard()
+	oldStamp = time.Time{}
+	lastTick = time.Now()
+	sample()
+	oldRects = [2]rect{}
+	place()
+}
 func initTray() {
 	n := notify{Window: ctl, ID: 1, Flags: 7, Callback: 0x8021, Icon: icon}
 	n.Size = uint32(unsafe.Sizeof(n))
@@ -384,6 +398,11 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		i = 1
 	}
 	switch m {
+	case 0x318: // WM_PRINTCLIENT: render the app surface into the requested device context.
+		if w != 0 && (i >= 0 || h == card) {
+			drawContent(h, w, i)
+			return 0
+		}
 	case 0x000f:
 		if i >= 0 || h == card {
 			paintWindow(h, i)
@@ -454,6 +473,16 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 			askMenu(i)
 		}
 		return 0
+	case 0x02b1: // WTS_SESSION_LOCK / UNLOCK: drop transient capture, not preferences.
+		if h == ctl && (w == 7 || w == 8) {
+			recoverInput()
+		}
+		return 0
+	case 0x0218: // PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC.
+		if h == ctl && (w == 7 || w == 18) {
+			recoverInput()
+		}
+		return 1
 	case 0x0113:
 		if h == ctl {
 			tick()
@@ -530,6 +559,9 @@ func main() {
 	}
 	taskbar = call(u, "RegisterWindowMessageW", txt("TaskbarCreated"))
 	initTray()
+	if call(wts, "WTSRegisterSessionNotification", ctl, 0) != 0 {
+		defer call(wts, "WTSUnRegisterSessionNotification", ctl)
+	}
 	defer removeTray()
 	sample()
 	place()

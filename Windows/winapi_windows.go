@@ -1,17 +1,33 @@
 package main
 
 import (
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"unsafe"
 )
 
-var u = syscall.NewLazyDLL("user32.dll")
+// Use the system copy even for DLLs that are not in Windows' KnownDLLs table.
 var k = syscall.NewLazyDLL("kernel32.dll")
-var g = syscall.NewLazyDLL("gdi32.dll")
-var shell = syscall.NewLazyDLL("shell32.dll")
-var shcore = syscall.NewLazyDLL("shcore.dll")
-var adv = syscall.NewLazyDLL("advapi32.dll")
+var system32 = func() string {
+	var b [32768]uint16
+	n, _, _ := k.NewProc("GetSystemDirectoryW").Call(uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+	if n == 0 || n >= uintptr(len(b)) {
+		panic("Windows system directory unavailable")
+	}
+	return syscall.UTF16ToString(b[:n])
+}()
+
+func systemDLL(name string) *syscall.LazyDLL {
+	return syscall.NewLazyDLL(filepath.Join(system32, name))
+}
+
+var u = systemDLL("user32.dll")
+var g = systemDLL("gdi32.dll")
+var shell = systemDLL("shell32.dll")
+var shcore = systemDLL("shcore.dll")
+var adv = systemDLL("advapi32.dll")
+var wts = systemDLL("wtsapi32.dll")
 var api = map[string]*syscall.LazyProc{}
 
 func call(d *syscall.LazyDLL, n string, args ...any) uintptr {

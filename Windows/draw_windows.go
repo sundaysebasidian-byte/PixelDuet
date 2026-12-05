@@ -56,6 +56,9 @@ func paintWindow(h uintptr, i int) {
 		return
 	}
 	defer call(u, "EndPaint", h, ptr(&ps))
+	drawContent(h, dc, i)
+}
+func drawContent(h, dc uintptr, i int) {
 	var r rect
 	call(u, "GetClientRect", h, ptr(&r))
 	if i >= 0 {
