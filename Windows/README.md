@@ -7,6 +7,7 @@ Extract all files from the ZIP and double-click **install.cmd** to install in yo
 - Drag a pet to move the pair. **Alt + drag** moves one pet within the stage; release to toss. Move across monitors or use **Move to this display** in the menu.
 - Right-click either pet, or open the tray icon with mouse or keyboard, to choose among 48 moves per pet, 42 shared performances and 11 looks for each. Choose Quiet/Balanced/Playful, reduce motion, hide the pets or pin the vitals card. Windows reduced motion and high contrast are respected.
 - Under **Check for updates**, a newer signed Windows build is downloaded and verified before offering to install and relaunch. Weekly checks are opt-in. Key is pinned; update origin, platform, version, size and SHA-256 are checked. The production signing private key never leaves the Windows release device.
+- If power was lost in the middle of an install, quit the app and run **recover.cmd** from the extracted download. It restores the recorded previous bytes; it refuses to replace a copy changed independently. No automatic login task is added.
 - To remove: quit, delete the two Pixel Duet shortcuts and the PixelDuet folder in your local application data. The settings file lives there; save it before removal to keep preferences.
 
 ## Build and test

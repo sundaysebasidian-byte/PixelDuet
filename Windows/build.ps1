@@ -19,6 +19,6 @@ try {
   if ($LASTEXITCODE) {throw 'Tests failed'}
   & $Go build -buildvcs=false -trimpath -ldflags '-H windowsgui -s -w' -o "$Destination/PixelDuet.exe" .
   if ($LASTEXITCODE) {throw 'Build failed'}
-  Copy-Item -LiteralPath ./install.cmd,../LICENSE,./README.md -Destination $Destination
-  Compress-Archive -Path "$Destination/PixelDuet.exe","$Destination/install.cmd","$Destination/LICENSE","$Destination/README.md" -DestinationPath "$Destination/Pixel-Duet-Windows-x64.zip" -Force
+  Copy-Item -LiteralPath ./install.cmd,./recover.cmd,../LICENSE,./README.md -Destination $Destination
+  Compress-Archive -Path "$Destination/PixelDuet.exe","$Destination/install.cmd","$Destination/recover.cmd","$Destination/LICENSE","$Destination/README.md" -DestinationPath "$Destination/Pixel-Duet-Windows-x64.zip" -Force
 } finally {Pop-Location}

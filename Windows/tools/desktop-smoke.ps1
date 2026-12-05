@@ -1,6 +1,12 @@
 ﻿# Isolated desktop acceptance for the shipped binary. Only PixelDuet windows receive
 # button messages. The pointer is restored and no running copy is interrupted.
 param([Parameter(Mandatory)][string]$Exe,[Parameter(Mandatory)][string]$Evidence)
+if ($PSVersionTable.PSEdition -eq 'Core') {
+ $legacy=Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+ if(!(Test-Path -LiteralPath $legacy)){throw 'This native smoke harness requires Windows PowerShell 5.1 and its inbox System.Drawing assembly.'}
+ & $legacy -NoProfile -NonInteractive -File $PSCommandPath -Exe $Exe -Evidence $Evidence
+ exit $LASTEXITCODE
+}
 $ErrorActionPreference='Stop'
 $Exe=(Resolve-Path -LiteralPath $Exe).Path
 New-Item -ItemType Directory -Path $Evidence -Force|Out-Null
@@ -31,6 +37,16 @@ public static class DuetSmoke {
   public static int Owner(IntPtr w){uint p;GetWindowThreadProcessId(w,out p);return (int)p;}
   public static R Bounds(IntPtr w){R r;GetWindowRect(w,out r);return r;}
   public static P Cursor(){P p;GetCursorPos(out p);return p;}
+  [StructLayout(LayoutKind.Sequential)]struct MI{public int Size;public R Monitor,Work;public uint Flags;}
+  [DllImport("user32")]static extern IntPtr MonitorFromWindow(IntPtr h,uint flags);
+  [DllImport("user32",CharSet=CharSet.Unicode)]static extern bool GetMonitorInfo(IntPtr h,ref MI m);
+  public static bool MoveOutside(IntPtr a,IntPtr b,IntPtr c){
+    MI m=new MI();m.Size=Marshal.SizeOf(typeof(MI));if(!GetMonitorInfo(MonitorFromWindow(a,2),ref m))return false;
+    R area=m.Work;for(int i=0;i<5;i++)for(int j=0;j<5;j++){
+      int x=area.L+8+(area.Rt-area.L-16)*i/4,y=area.T+8+(area.B-area.T-16)*j/4;
+      P p=new P();p.X=x;p.Y=y;IntPtr h=WindowFromPoint(p);
+      if(h!=a&&h!=b&&h!=c&&SetCursorPos(x,y)){P got=Cursor();h=WindowFromPoint(got);if(h!=a&&h!=b&&h!=c)return true;}
+    }return false;}
   public static bool Hit(IntPtr h,int x,int y){P p=new P();p.X=x;p.Y=y;return WindowFromPoint(p)==h;}
   public static void Message(IntPtr h,uint m,int a){PostMessage(h,m,(IntPtr)a,IntPtr.Zero);}
   public static string Title(IntPtr h){var b=new StringBuilder(512);GetWindowText(h,b,b.Capacity);return b.ToString();}
@@ -59,7 +75,8 @@ try{
  Start-Sleep -Milliseconds 850
  if(![DuetSmoke]::IsWindowVisible($card)){throw 'Card incorrectly disappeared on pet-to-card hover'}
  [DuetSmoke]::Photo($card,(Join-Path $Evidence 'vitals.png'));$reading=[DuetSmoke]::Title($card)
- [DuetSmoke]::SetCursorPos($x-120,$y-170)|Out-Null;Wait-Until {![DuetSmoke]::IsWindowVisible($card)} 'Card stayed open after leaving both windows'
+ if(![DuetSmoke]::MoveOutside($orange,$cat,$card)){throw 'Could not select a cursor position outside both pets and the card on this monitor'}
+ Wait-Until {![DuetSmoke]::IsWindowVisible($card)} 'Card stayed open after leaving both windows'
  [DuetSmoke]::Photo($orange,(Join-Path $Evidence 'orange.png'));[DuetSmoke]::Photo($cat,(Join-Path $Evidence 'cat.png'))
  [DuetSmoke]::SetCursorPos($x,$y)|Out-Null;[DuetSmoke]::Message($orange,0x201,1);Start-Sleep -Milliseconds 90;[DuetSmoke]::Message($orange,0x202,0)
  Start-Sleep -Milliseconds 280;[DuetSmoke]::Photo($orange,(Join-Path $Evidence 'orange-click.png'))

@@ -183,16 +183,38 @@ func tick() {
 	if time.Since(lastVitals) > 12*time.Second || (vit.CPU < 0 && time.Since(lastVitals) > time.Second) || (cardUp && time.Since(lastVitals) > 2*time.Second) {
 		sample()
 	}
+	// TrackMouseEvent may suppress leave notifications across non-activating layered
+	// windows. Reconcile only while hovering or showing the transient card.
+	if (cardUp || hot >= 0) && !pinned && down < 0 {
+		h := call(u, "WindowFromPoint", pack(cursor()))
+		switch {
+		case h == pets[0] || h == pets[1]:
+			i := 0
+			if h == pets[1] {
+				i = 1
+			}
+			if hot != i {
+				hot = i
+				hoverSince = now
+			}
+			leaveAt = time.Time{}
+		case h == card && cardUp:
+			hot = -1
+			leaveAt = time.Time{}
+		default:
+			hot = -1
+			if cardUp {
+				if leaveAt.IsZero() {
+					leaveAt = now.Add(230 * time.Millisecond)
+				} else if !now.Before(leaveAt) {
+					closeCard()
+					leaveAt = time.Time{}
+				}
+			}
+		}
+	}
 	if hot >= 0 && !cardUp && down < 0 && now.Sub(hoverSince) >= 350*time.Millisecond {
 		showCard(hot)
-	}
-	if !leaveAt.IsZero() && now.After(leaveAt) && !pinned && down < 0 {
-		p := cursor()
-		h := call(u, "WindowFromPoint", pack(p))
-		if h != card && h != pets[0] && h != pets[1] {
-			closeCard()
-		}
-		leaveAt = time.Time{}
 	}
 	hz := uintptr(160)
 	if hidden {

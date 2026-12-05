@@ -56,3 +56,66 @@ func TestAtomicUpgradeAndRollback(t *testing.T) {
 		t.Fatal("rollback")
 	}
 }
+
+// These deliberately bad executables are copies of the TEST binary. No fault
+// injection flags or environment variables exist in the shipped application.
+func TestMain(m *testing.M) {
+	switch os.Getenv("PIXELDUET_TEST_BAD_CHILD") {
+	case "exit":
+		os.Exit(29)
+	case "hang":
+		time.Sleep(time.Minute)
+		os.Exit(30)
+	}
+	os.Exit(m.Run())
+}
+func TestRealChildFailureRestoresOriginalBytes(t *testing.T) {
+	for _, fault := range []string{"exit", "hang"} {
+		t.Run(fault, func(t *testing.T) {
+			root := t.TempDir()
+			old := filepath.Join(root, "PixelDuet.exe")
+			if e := os.WriteFile(old, []byte("known previous bytes"), 0600); e != nil {
+				t.Fatal(e)
+			}
+			expected, _ := digestFile(old)
+			self, _ := os.Executable()
+			stage := filepath.Join(root, "candidate.exe")
+			if e := copyExe(self, stage); e != nil {
+				t.Fatal(e)
+			}
+			hash, _ := digestFile(stage)
+			t.Setenv("PIXELDUET_TEST_BAD_CHILD", fault)
+			err := deploy(root, stage, hash, launchAndCheck)
+			got, e := digestFile(old)
+			if err == nil || e != nil || got != expected {
+				t.Fatalf("failure not rolled back: %s %v %v", got, err, e)
+			}
+			if _, e = os.Stat(filepath.Join(root, journalName)); !os.IsNotExist(e) {
+				t.Fatal("rollback journal not retired", e)
+			}
+		})
+	}
+}
+func TestInterruptedRecoveryNeverClobbersUnknownImage(t *testing.T) {
+	root := t.TempDir()
+	old := filepath.Join(root, "PixelDuet.exe")
+	backup := old + ".previous"
+	os.WriteFile(backup, []byte("original"), 0600)
+	orig, _ := digestFile(backup)
+	os.WriteFile(old, []byte("external replacement"), 0600)
+	j := transaction{orig, "not-the-current-file"}
+	saveJournal(root, j)
+	if rollback(root, j) == nil {
+		t.Fatal("foreign image overwritten")
+	}
+	if e := os.Remove(old); e != nil {
+		t.Fatal(e)
+	}
+	if e := rollback(root, j); e != nil {
+		t.Fatal(e)
+	}
+	hv, _ := digestFile(old)
+	if hv != orig {
+		t.Fatal("previous image not recovered")
+	}
+}

@@ -182,6 +182,11 @@ func apply(pid int) error {
 	if pid <= 0 {
 		return errors.New("invalid parent process")
 	}
+	unlock, lockErr := installationLock()
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	root := dir()
 	self, _ := os.Executable()
 	if !strings.EqualFold(self, filepath.Join(root, "update-helper.exe")) {
@@ -198,7 +203,6 @@ func apply(pid int) error {
 	if m.Build <= currentBuild {
 		return errors.New("non-increasing build")
 	}
-	target := filepath.Join(root, "PixelDuet.exe")
 	pending := filepath.Join(root, "pending.exe")
 	f, e := os.Open(pending)
 	if e != nil {
@@ -227,14 +231,7 @@ func apply(pid int) error {
 			return errors.New("running application did not exit")
 		}
 	}
-	bak := target + ".previous"
-	if e = replaceWindowsFile(target, out.Name(), bak); e != nil {
-		return fmt.Errorf("replace installed app: %w", e)
-	}
-	if e = exec.Command(target).Start(); e != nil {
-		if rollback := replaceWindowsFile(target, bak, ""); rollback != nil {
-			return fmt.Errorf("relaunch failed: %v; rollback failed: %w", e, rollback)
-		}
+	if e = deploy(root, out.Name(), strings.ToLower(m.SHA256), launchAndCheck); e != nil {
 		return e
 	}
 	f.Close()
@@ -269,6 +266,19 @@ func replaceWindowsFile(target, replacement, backup string) error {
 func handleCommand() bool {
 	if len(os.Args) == 1 {
 		return false
+	}
+	if len(os.Args) == 2 && (os.Args[1] == "--install" || os.Args[1] == "--recover") {
+		var e error
+		if os.Args[1] == "--install" {
+			e = manualInstall()
+		} else {
+			e = interruptedRecovery()
+		}
+		if e != nil {
+			popup("Pixel Duet", e.Error(), 0x30)
+			os.Exit(1)
+		}
+		return true
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println(version)
