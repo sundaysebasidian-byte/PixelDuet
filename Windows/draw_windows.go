@@ -42,6 +42,25 @@ func fill(dc uintptr, r rect, rgb uint32) {
 	call(g, "DeleteObject", b)
 }
 func bgr(v uint32) uint32 { return v>>16 | (v & 0xff00) | ((v & 255) << 16) }
+func refreshCardMaterial() {
+	if card == 0 {
+		return
+	}
+	var hc struct {
+		Size, Flags uint32
+		Scheme      uintptr
+	}
+	hc.Size = uint32(unsafe.Sizeof(hc))
+	high := call(u, "SystemParametersInfoW", 0x42, uintptr(hc.Size), ptr(&hc), 0) != 0 && hc.Flags&1 != 0
+	var transparency uint32 = 1
+	var cb uint32 = 4
+	call(adv, "RegGetValueW", 0x80000001, txt("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), txt("EnableTransparency"), 0x10, 0, ptr(&transparency), ptr(&cb))
+	alpha := uintptr(235)
+	if high || transparency == 0 {
+		alpha = 255
+	}
+	call(u, "SetLayeredWindowAttributes", card, 0, alpha, 2)
+}
 func darkTheme() bool {
 	key := ws("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
 	n := ws("AppsUseLightTheme")

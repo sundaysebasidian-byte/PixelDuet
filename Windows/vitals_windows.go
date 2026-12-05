@@ -18,7 +18,7 @@ type readings struct {
 	CPU, Mem, Battery float64
 	Used, Total       uint64
 	Power             string
-	Saving            bool
+	Saving, OnBattery bool
 }
 
 var oldIdle, oldTotal uint64
@@ -49,6 +49,7 @@ func readVitals() readings {
 	var p power
 	if call(k, "GetSystemPowerStatus", ptr(&p)) != 0 {
 		v.Saving = p.Saving == 1
+		v.OnBattery = p.AC == 0 && p.Flags != 255 && p.Flags&128 == 0
 		switch {
 		case p.Flags != 255 && p.Flags&128 != 0:
 			v.Power = lang("No battery", "未安装电池")

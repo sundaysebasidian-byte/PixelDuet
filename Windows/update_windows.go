@@ -270,7 +270,7 @@ func replaceWindowsFile(target, replacement, backup string) error {
 	return nil
 }
 func handleCommand() bool {
-	if len(os.Args) == 1 {
+	if len(os.Args) == 1 || (len(os.Args) == 2 && os.Args[1] == "--show-stats") {
 		return false
 	}
 	if len(os.Args) == 2 && (os.Args[1] == "--install" || os.Args[1] == "--recover") {

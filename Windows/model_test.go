@@ -207,3 +207,27 @@ func TestUpdatePinAndTamper(t *testing.T) {
 		}
 	}
 }
+func TestPowerSaverSuppressesOnlyAutoplay(t *testing.T) {
+	s := NewScene()
+	s.Behavior = 2
+	s.Saving = true
+	for range 300 {
+		s.tickTime(.15)
+	}
+	if s.run || s.tick != 0 {
+		t.Fatal("ambient motion on power saver")
+	}
+	s.nextDuo()
+	s.tickTime(.05)
+	if !s.run {
+		t.Fatal("power saver disabled direct controls")
+	}
+	s.rest()
+	s.Saving = false
+	for range 100 {
+		s.tickTime(.15)
+	}
+	if s.tick == 0 {
+		t.Fatal("autoplay did not resume")
+	}
+}

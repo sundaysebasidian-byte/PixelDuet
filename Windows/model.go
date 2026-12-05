@@ -81,7 +81,7 @@ type Scene struct {
 	SoloNext            [2]int
 	DuoNext, tick       int
 	Held                int
-	Reduced             bool
+	Reduced, Saving     bool
 	Behavior, Condition int
 	run                 bool
 }
@@ -162,7 +162,7 @@ func (s *Scene) nextDuo() {
 }
 func (s *Scene) tickTime(dt float64) {
 	dt = clip(dt, 0, .25)
-	if s.Held < 0 && !s.run && s.Behavior != 1 && !s.Reduced {
+	if s.Held < 0 && !s.run && s.Behavior != 1 && !s.Reduced && !s.Saving {
 		s.cooldown -= dt
 		if s.cooldown <= 0 {
 			s.tick++

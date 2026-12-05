@@ -31,6 +31,8 @@ var ctl, card, inst, icon, taskbar uintptr
 var pets [2]uintptr
 var styles = (uintptr(0x80000000))
 var ex = uintptr(0x08000000 | 0x80 | 0x8)
+var activeCardPet int
+var lastReaction time.Time
 var ox, oy int32
 var scale = 1.
 var oldRects [2]rect
@@ -97,6 +99,9 @@ func place() {
 		if r != oldRects[i] {
 			window(pets[i], r.L, r.T, r.R, r.B)
 			oldRects[i] = r
+			if cardUp && pinned && activeCardPet == i {
+				alignCard(i)
+			}
 		}
 		key := pref.Outfits[i]*len(lib.Poses) + p.Pose
 		if keys[i] != key {
@@ -115,12 +120,18 @@ func place() {
 func sample() {
 	vit = readVitals()
 	lastVitals = time.Now()
-	c := latch.sample(vit.CPU, vit.Mem, vit.Battery)
+	battery := -1.
+	if vit.OnBattery {
+		battery = vit.Battery
+	}
+	scene.Saving = vit.Saving || (battery >= 0 && battery <= 20)
+	c := latch.sample(vit.CPU, vit.Mem, battery)
 	if c != scene.Condition {
 		scene.Condition = c
 		if down < 0 && !scene.run {
 			scene.rest()
-			if c != 0 && !scene.Reduced && scene.Behavior != 1 {
+			if c != 0 && !scene.Reduced && !scene.Saving && scene.Behavior != 1 && time.Since(lastReaction) >= 45*time.Second {
+				lastReaction = time.Now()
 				target := []string{"", "Cool-down fan", "Quiet company", "Battery break"}[c]
 				for _, s := range lib.Scores {
 					if s.Name == target {
@@ -143,6 +154,14 @@ func showCard(i int) {
 	if hidden && !pinned {
 		return
 	}
+	activeCardPet = i
+	alignCard(i)
+	cardUp = true
+	refreshCardMaterial()
+	updateCardTitle()
+	redraw(card)
+}
+func alignCard(i int) {
 	r := oldRects[i]
 	p := point{r.L + r.R/2, r.T}
 	area, s := monitor(p)
@@ -154,9 +173,6 @@ func showCard(i int) {
 	}
 	y = bounded(y, area.T, area.B-h)
 	window(card, x, y, w, h)
-	cardUp = true
-	updateCardTitle()
-	redraw(card)
 }
 func closeCard() { hide(card); cardUp = false }
 func systemMotion() {
@@ -221,7 +237,7 @@ func tick() {
 		hz = 1000
 	} else if down >= 0 || scene.run || math.Abs(scene.Pets[0].VY)+math.Abs(scene.Pets[1].VY)+math.Abs(scene.Pets[0].VX)+math.Abs(scene.Pets[1].VX) > 2 {
 		hz = 35
-		if vit.Saving {
+		if scene.Saving {
 			hz = 50
 		}
 		if scene.Reduced {
@@ -368,6 +384,9 @@ func askMenu(i int) {
 	appendItem(m, 3, lang("Hide pets", "隐藏小宠"), hidden)
 	appendItem(m, 4, lang("Move to this display", "移到当前显示器"), false)
 	appendItem(m, 5, lang("Reduce motion", "减弱动态效果"), scene.Reduced)
+	if sysReduce {
+		call(u, "EnableMenuItem", m, 5, 1)
+	}
 	appendItem(m, 6, lang("Check for updates…", "检查更新…"), false)
 	appendItem(m, 7, lang("Check weekly", "每周检查更新"), pref.Automatic)
 	sep(m)
@@ -376,6 +395,11 @@ func askMenu(i int) {
 	call(u, "SetForegroundWindow", ctl)
 	id := int(call(u, "TrackPopupMenu", m, 0x100|0x2, uintptr(p.X), uintptr(p.Y), 0, ctl, 0))
 	call(u, "PostMessageW", ctl, 0, 0, 0)
+	if hidden && (id == 1 || id == 2 || (id >= 1000 && id < 1200) || (id >= 1300 && id < 1300+len(lib.Scores))) {
+		hidden = false
+		oldRects = [2]rect{}
+		place()
+	}
 	switch {
 	case id == 1:
 		pinned = !pinned
@@ -541,6 +565,9 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 	case 0x1a, 0x7e, 0x2e0:
 		if ctl != 0 {
 			systemMotion()
+			if card != 0 {
+				refreshCardMaterial()
+			}
 			p := point{ox + dim(stageW/2), oy + dim(stageH/2)}
 			setAnchor(ox, oy, p)
 			oldRects = [2]rect{}
@@ -595,7 +622,8 @@ func main() {
 		pets[i] = create(n, 0x80000)
 		call(u, "SetLayeredWindowAttributes", pets[i], 0xff00ff, 255, 1)
 	}
-	card = create("Pixel Duet • PC vitals", 0)
+	card = create("Pixel Duet • PC vitals", 0x80000)
+	refreshCardMaterial()
 	if ctl == 0 || pets[0] == 0 || pets[1] == 0 || card == 0 {
 		panic("CreateWindowEx")
 	}
@@ -609,6 +637,10 @@ func main() {
 	place()
 	tick()
 	scheduleUpdates()
+	if len(os.Args) == 2 && os.Args[1] == "--show-stats" {
+		pinned = true
+		showCard(0)
+	}
 	var q msg
 	for {
 		v := int32(call(u, "GetMessageW", ptr(&q), 0, 0, 0))
