@@ -3,6 +3,12 @@ import SpriteKit
 import AppKit
 
 /// A small fixed stage; physics stays in points, but drawings snap to integer pixels.
+@MainActor protocol DuetFrameClock: AnyObject {
+    var preferredFramesPerSecond: Int { get set }
+    var isPaused: Bool { get set }
+}
+extension SKView: DuetFrameClock {}
+
 @MainActor final class DuetScene: SKScene {
     static let duoNames = DuetScore.all.map(\.name)
     static let soloNames = DuetScore.solos
@@ -38,13 +44,25 @@ import AppKit
     private func bounded(_ p: CGPoint) -> CGPoint {
         CGPoint(x:min(max(32,p.x),max(32,size.width-32)),y:min(max(restY,p.y),max(restY,size.height-28)))
     }
+    weak var pixelSurface: PixelCanvas?
+    private var clock: (any DuetFrameClock)? {
+        if let pixelSurface { return pixelSurface }
+        return view
+    }
+    var presentationPaused: Bool { clock?.isPaused ?? true }
     override func didMove(to view: SKView) {
         super.didMove(to:view)
         // Leave the native SpriteKit surface in charge of frame presentation.
-        view.allowsTransparency = true; backgroundColor = .clear
+        view.allowsTransparency = true
+        prepareForPresentation()
+    }
+    func prepareForPresentation() {
+        backgroundColor = .clear
         if !ready {
             ready = true
-            scaleMode = .resizeFill
+            // A solver has no render target from which to infer a viewport size.
+            // Preserve the physical stage; SKView still follows its native window.
+            scaleMode = pixelSurface == nil ? .resizeFill : .aspectFit
             physicsWorld.gravity = CGVector(dx:0,dy:-7.3)
             installBounds()
             for i in 0..<2 {
@@ -59,7 +77,7 @@ import AppKit
                 n.physicsBody = b
             }
         }
-        paint(0); notifyRects(); if visible { wake() } else { view.isPaused = true }
+        paint(0); notifyRects(); if visible { wake() } else { clock?.isPaused = true }
     }
     override func willMove(from view: SKView) {
         cancelRestPause()
@@ -77,7 +95,7 @@ import AppKit
         notifyRects()
     }
     private func refreshPacing() {
-        guard let v = view else { return }
+        guard let v = clock else { return }
         let moving = freePet != nil || goals.enumerated().contains { i, x in
             x.map { abs($0 - actors[i].position.x) > 2 } ?? false
         } || beats.indices.contains(beatIndex) && (beats[beatIndex].orange.hop > 0 || beats[beatIndex].cat.hop > 0)
@@ -88,7 +106,7 @@ import AppKit
         cancelRestPause()
         restPending = false
         idleTask?.cancel(); idleTask = nil; settle = 0
-        guard visible, let v = view else { return }
+        guard visible, let v = clock else { return }
         physicsWorld.speed = 1
         refreshPacing()
         if v.isPaused { prevTime = nil }
@@ -122,13 +140,13 @@ import AppKit
         restPending = true
     }
     private func refreshRestingFace() {
-        guard restPending || view?.isPaused == true else { return }
+        guard restPending || clock?.isPaused == true else { return }
         poses = restingPoses
         paint(0)
         presentRestingFrame()
     }
     private func presentRestingFrame() {
-        guard let v = view, restPending || v.isPaused else { return }
+        guard let v = clock, restPending || v.isPaused else { return }
         cancelRestPause()
         restPending = true
         v.isPaused = false
@@ -145,7 +163,7 @@ import AppKit
         let pause = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.restPause = nil
-            guard self.visible, self.restPending, let v = self.view else { return }
+            guard self.visible, self.restPending, let v = self.clock else { return }
             self.restPending = false
             v.isPaused = true
             self.requestFrames(false)
@@ -156,7 +174,7 @@ import AppKit
     }
     private func scheduleAmbient() {
         idleTask?.cancel(); idleTask = nil
-        guard shouldPlayAutomatically, dragged == nil, view?.isPaused == true,
+        guard shouldPlayAutomatically, dragged == nil, clock?.isPaused == true,
               let delay = behavior.delay(cycle:idleCycle) else { return }
         let task = DispatchWorkItem { [weak self] in self?.ambient() }
         idleTask = task; DispatchQueue.main.asyncAfter(deadline:.now() + delay,execute:task)
@@ -170,7 +188,7 @@ import AppKit
         }
     }
     func ambient() {
-        guard shouldPlayAutomatically, dragged == nil, view?.isPaused == true else { return }
+        guard shouldPlayAutomatically, dragged == nil, clock?.isPaused == true else { return }
         idleCycle = (idleCycle + 1) % 120
         // Short native draws between rest periods; enough time for every keyframe
         // without asking the desktop compositor to animate the rendering surface.
@@ -188,7 +206,7 @@ import AppKit
         } else {
             cancelRestPause()
             restPending = false
-            idleTask?.cancel(); idleTask = nil; view?.isPaused = true; prevTime = nil
+            idleTask?.cancel(); idleTask = nil; clock?.isPaused = true; prevTime = nil
             requestFrames(false)
             dragged = nil; beats.removeAll(keepingCapacity:true); goals = [nil,nil]; freePet = nil
             if ready { prepareRest() }
@@ -203,7 +221,7 @@ import AppKit
     func setEnergySaving(_ enabled: Bool) {
         guard saving != enabled else { return }
         saving = enabled
-        if view?.isPaused == true { scheduleAmbient() } else { refreshPacing() }
+        if clock?.isPaused == true { scheduleAmbient() } else { refreshPacing() }
     }
     func setReducedMotion(_ enabled: Bool) {
         guard reduced != enabled else { return }
@@ -289,6 +307,9 @@ import AppKit
         return PetSpritePixels.hitBounds[i].offsetBy(dx:p.x.rounded(),dy:p.y.rounded())
     }
     private func notifyRects() {
+        if let pixelSurface {
+            for i in actors.indices { pixelSurface.place(i, at: actors[i].position) }
+        }
         let (a,b) = currentHitRegions()
         guard a != lastRects[0] || b != lastRects[1] else { return }
         lastRects[0] = a; lastRects[1] = b; onHitRegionsChanged?(a,b)
@@ -306,7 +327,7 @@ import AppKit
         guard let i = dragged else { return }
         let next = bounded(CGPoint(x:p.x+dragOffset.x,y:p.y+dragOffset.y))
         guard next != actors[i].position else { return }
-        holdRest.reset(); if view?.isPaused == true { wake() }
+        holdRest.reset(); if clock?.isPaused == true { wake() }
         actors[i].position = next
         notifyRects()
     }
@@ -407,7 +428,7 @@ import AppKit
         if let held = dragged {
             let other = actors[1-held], velocity = other.physicsBody?.velocity ?? .zero
             if holdRest.stationary(other.position, at:settle, speed:hypot(velocity.dx,velocity.dy)) {
-                view?.isPaused = true; prevTime = nil
+                clock?.isPaused = true; prevTime = nil
                 requestFrames(false)
             }
         } else if beats.isEmpty {
@@ -435,7 +456,11 @@ import AppKit
         for i in 0..<2 where pet == nil || pet == i {
             let frame = fixedFrame ?? (reduced ? 0 : Int(animationTime[i] * 8) & 3)
             guard poses[i] != rendered[i] || frame != lastFrame[i] else { continue }
-            drawings[i].texture = PetSpriteArt.texture(character:i == 0 ? "orange" : "cat",pose:poses[i],frame:frame,reducedMotion:reduced,outfit:outfits[i])
+            if let pixelSurface {
+                pixelSurface.show(PetSpriteArt.frameImage(pet:i,pose:poses[i],frame:frame,reducedMotion:reduced,outfit:outfits[i]), for:i)
+            } else {
+                drawings[i].texture = PetSpriteArt.texture(character:i == 0 ? "orange" : "cat",pose:poses[i],frame:frame,reducedMotion:reduced,outfit:outfits[i])
+            }
             rendered[i] = poses[i]; lastFrame[i] = frame
         }
     }

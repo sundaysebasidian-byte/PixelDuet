@@ -35,14 +35,14 @@ Path(sys.argv[1]).write_text('''
 import Foundation
 private func XCTAssertTrue(_ value: Bool, _ message: String = "") { precondition(value, message) }
 private func XCTAssertFalse(_ value: Bool) { precondition(!value) }
-private func XCTAssertNil<T>(_ value: T?) { precondition(value == nil) }
+private func XCTAssertNil<T>(_ value: T?, _ message: String = "") { precondition(value == nil) }
 private func XCTAssertNotNil<T>(_ value: T?) { precondition(value != nil) }
-private func XCTAssertEqual<T: Equatable>(_ a: T, _ b: T) { precondition(a == b, "\\(a) != \\(b)") }
+private func XCTAssertEqual<T: Equatable>(_ a: T, _ b: T, _ message: String = "") { precondition(a == b, "\\(a) != \\(b)") }
 private func XCTAssertEqual(_ a: Double, _ b: Double, accuracy: Double) { precondition(abs(a-b) <= accuracy) }
 private func XCTAssertNotEqual<T: Equatable>(_ a: T, _ b: T) { precondition(a != b) }
 private func XCTAssertGreaterThan<T: Comparable>(_ a: T, _ b: T) { precondition(a > b) }
 private func XCTAssertGreaterThanOrEqual<T: Comparable>(_ a: T, _ b: T) { precondition(a >= b) }
-private func XCTAssertLessThan<T: Comparable>(_ a: T, _ b: T) { precondition(a < b) }
+private func XCTAssertLessThan<T: Comparable>(_ a: T, _ b: T, _ message: String = "") { precondition(a < b) }
 private func XCTAssertLessThanOrEqual<T: Comparable>(_ a: T, _ b: T) { precondition(a <= b) }
 ''' + '\n'.join(bodies) + '\n@main struct Checks {\n    static func main() {\n' + '\n'.join(calls) + '\n    }\n}\n')
 PY

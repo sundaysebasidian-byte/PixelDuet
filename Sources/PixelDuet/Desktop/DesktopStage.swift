@@ -62,7 +62,9 @@ import SpriteKit
 @MainActor final class DesktopStage {
     static let size = NSSize(width: 308, height: 132)
     let scene = DuetScene(size: DesktopStage.size)
-    private var view = SKView(frame: NSRect(origin: .zero, size: DesktopStage.size))
+    private let pixelCanvas: PixelCanvas?
+    private var fallback: SKView?
+    var renderSurface: NSView { pixelCanvas as NSView? ?? fallback! }
     private let canvas = SurfacePanel(size: DesktopStage.size, passThrough: true)
     private let inputPanels = [SurfacePanel(size: .zero, passThrough: false),
                                SurfacePanel(size: .zero, passThrough: false)]
@@ -87,9 +89,17 @@ import SpriteKit
     private var replacingRenderer = false
     private let primaryIsPressed: () -> Bool
 
-    init(primaryIsPressed: @escaping () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }) {
+    init(preferPixels: Bool = true, primaryIsPressed: @escaping () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }) {
         self.primaryIsPressed = primaryIsPressed
-        attachRenderView(view)
+        let frame = NSRect(origin: .zero, size: Self.size)
+        pixelCanvas = preferPixels ? PixelCanvas(frame:frame,scene:scene) : nil
+        if let pixelCanvas {
+            canvas.contentView = pixelCanvas
+        } else {
+            let sk = SKView(frame:frame)
+            fallback = sk
+            attachRenderView(sk)
+        }
         canvas.onOcclusionChange = { [weak self] in
             guard let self else { return }
             self.updateRenderCheck(self.scene.awaitingFrames)
@@ -119,7 +129,10 @@ import SpriteKit
         }
         scene.onHitRegionsChanged = { [weak self] first, second in self?.update(first, second) }
         scene.setVisible(false)
-        view.presentScene(scene)
+        if let pixelCanvas {
+            scene.pixelSurface = pixelCanvas
+            scene.prepareForPresentation()
+        } else { fallback?.presentScene(scene) }
         centerOnPreferredDisplay()
     }
 
@@ -175,9 +188,16 @@ import SpriteKit
             // bodies, outfits, and both WindowServer hit targets.
             guard self.canRecoverRenderSurface() else { return }
             self.replacingRenderer = true
-            let next = SKView(frame: self.view.frame)
-            self.view.presentScene(nil)
-            self.view = next
+            if let canvas = self.pixelCanvas {
+                canvas.restartClock()
+                self.replacingRenderer = false
+                self.updateRenderCheck(self.scene.awaitingFrames)
+                return
+            }
+            guard let old = self.fallback else { self.replacingRenderer = false; return }
+            let next = SKView(frame: old.frame)
+            old.presentScene(nil)
+            self.fallback = next
             self.attachRenderView(next)
             next.presentScene(self.scene)
             self.replacingRenderer = false
@@ -197,6 +217,9 @@ import SpriteKit
         scene.setVisible(true)
         canvas.orderFrontRegardless()
         syncHitPanels()
+        // Initial pose installation can already have ordered the hit proxies.
+        // Always put them in front of the just-raised presentation window.
+        for panel in inputPanels where panel.isVisible { panel.orderFrontRegardless() }
         updateRenderCheck(scene.awaitingFrames)
     }
     func hide() {
@@ -302,7 +325,8 @@ import SpriteKit
     }
 
     private func pointInScene(_ location: NSPoint) -> CGPoint {
-        scene.convertPoint(fromView: view.convert(canvas.convertPoint(fromScreen: location), from: nil))
+        let local = renderSurface.convert(canvas.convertPoint(fromScreen: location), from: nil)
+        return pixelCanvas == nil ? scene.convertPoint(fromView: local) : local
     }
     private func eventPoint(_ event: NSEvent) -> NSPoint {
         event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
