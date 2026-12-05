@@ -50,7 +50,7 @@ func readVitals() readings {
 	if call(k, "GetSystemPowerStatus", ptr(&p)) != 0 {
 		v.Saving = p.Saving == 1
 		switch {
-		case p.Flags == 128:
+		case p.Flags != 255 && p.Flags&128 != 0:
 			v.Power = lang("No battery", "未安装电池")
 		case p.Flags == 255: // unknown
 		default:

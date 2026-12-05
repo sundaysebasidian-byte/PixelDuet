@@ -45,6 +45,7 @@ var initialX, initialY, speedX, speedY float64
 var sampleT time.Time
 var lastTick = time.Now()
 var hoverSince, leaveAt, lastVitals time.Time
+var suspended bool
 var rate uintptr
 
 func loadPrefs() {
@@ -168,11 +169,18 @@ func tick() {
 	now := time.Now()
 	dt := now.Sub(lastTick).Seconds()
 	lastTick = now
+	if suspended || (hidden && !pinned) {
+		if rate != 0 {
+			call(u, "KillTimer", ctl, 1)
+			rate = 0
+		}
+		return
+	}
 	if !hidden && !(drag && !single) {
 		scene.tickTime(dt)
 		place()
 	}
-	if time.Since(lastVitals) > 10*time.Second || (cardUp && time.Since(lastVitals) > 2*time.Second) {
+	if time.Since(lastVitals) > 12*time.Second || (vit.CPU < 0 && time.Since(lastVitals) > time.Second) || (cardUp && time.Since(lastVitals) > 2*time.Second) {
 		sample()
 	}
 	if hot >= 0 && !cardUp && down < 0 && now.Sub(hoverSince) >= 350*time.Millisecond {
@@ -274,10 +282,15 @@ func recoverInput() {
 	pinned = false
 	closeCard()
 	oldStamp = time.Time{}
+	if suspended {
+		tick()
+		return
+	}
 	lastTick = time.Now()
 	sample()
 	oldRects = [2]rect{}
 	place()
+	tick()
 }
 func initTray() {
 	n := notify{Window: ctl, ID: 1, Flags: 7, Callback: 0x8021, Icon: icon}
@@ -372,6 +385,7 @@ func askMenu(i int) {
 		startUpdate(true)
 	case id == 7:
 		pref.Automatic = !pref.Automatic
+		scheduleUpdates()
 	case id == 9:
 		call(u, "PostQuitMessage", 0)
 	case id >= 20 && id <= 22:
@@ -475,16 +489,22 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x02b1: // WTS_SESSION_LOCK / UNLOCK: drop transient capture, not preferences.
 		if h == ctl && (w == 7 || w == 8) {
+			suspended = w == 7
 			recoverInput()
 		}
 		return 0
 	case 0x0218: // PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC.
-		if h == ctl && (w == 7 || w == 18) {
+		if h == ctl && (w == 4 || w == 7 || w == 18) {
+			suspended = w == 4
 			recoverInput()
 		}
 		return 1
 	case 0x0113:
-		if h == ctl {
+		if h == ctl && w == 2 && pref.Automatic {
+			weeklyUpdate()
+			return 0
+		}
+		if h == ctl && w == 1 {
 			tick()
 		}
 		return 0
@@ -566,9 +586,7 @@ func main() {
 	sample()
 	place()
 	tick()
-	if pref.Automatic {
-		weeklyUpdate()
-	}
+	scheduleUpdates()
 	var q msg
 	for {
 		v := int32(call(u, "GetMessageW", ptr(&q), 0, 0, 0))

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 var updates = make(chan updateResult, 1)
@@ -25,6 +26,13 @@ type updateResult struct {
 
 var updating bool
 
+func scheduleUpdates() {
+	call(u, "KillTimer", ctl, 2)
+	if pref.Automatic {
+		weeklyUpdate()
+		call(u, "SetTimer", ctl, 2, 3600000, 0)
+	}
+}
 func weeklyUpdate() {
 	if s, e := os.Stat(filepath.Join(dir(), "last-check")); e == nil && time.Since(s.ModTime()) < 7*24*time.Hour {
 		return
@@ -220,21 +228,42 @@ func apply(pid int) error {
 		}
 	}
 	bak := target + ".previous"
-	if e = os.Rename(target, bak); e != nil {
-		return e
-	}
-	if e = os.Rename(out.Name(), target); e != nil {
-		os.Rename(bak, target)
-		return e
+	if e = replaceWindowsFile(target, out.Name(), bak); e != nil {
+		return fmt.Errorf("replace installed app: %w", e)
 	}
 	if e = exec.Command(target).Start(); e != nil {
-		os.Remove(target)
-		os.Rename(bak, target)
+		if rollback := replaceWindowsFile(target, bak, ""); rollback != nil {
+			return fmt.Errorf("relaunch failed: %v; rollback failed: %w", e, rollback)
+		}
 		return e
 	}
 	f.Close()
 	os.Remove(pending)
 	os.Remove(filepath.Join(root, "pending.json"))
+	return nil
+}
+
+// ReplaceFile commits image and backup together; launch failures restore the old image.
+func replaceWindowsFile(target, replacement, backup string) error {
+	dst, err := syscall.UTF16PtrFromString(target)
+	if err != nil {
+		return err
+	}
+	src, err := syscall.UTF16PtrFromString(replacement)
+	if err != nil {
+		return err
+	}
+	var bak *uint16
+	if backup != "" {
+		bak, err = syscall.UTF16PtrFromString(backup)
+		if err != nil {
+			return err
+		}
+	}
+	ok, _, err := k.NewProc("ReplaceFileW").Call(uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)), uintptr(unsafe.Pointer(bak)), 0, 0, 0)
+	if ok == 0 {
+		return err
+	}
 	return nil
 }
 func handleCommand() bool {

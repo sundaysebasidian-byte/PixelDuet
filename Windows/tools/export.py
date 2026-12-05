@@ -84,3 +84,6 @@ for k,line in re.findall(r'case \.(\w+): return ([^\n]+)',menu):
 ART.mkdir(exist_ok=True)
 (ART/'atlas.bin').write_bytes(atlas)
 (ART/'catalog.json').write_text(json.dumps(dict(poses=a.POSES,looks=names,palette=palette,labels=[labels[k] for k in names],offsets=offsets,scores=scores),separators=(',',':'),ensure_ascii=False)+'\n')
+# The native Windows linker reads the generated .rsrc object on Windows only.
+from exe_icon import build as build_icon
+build_icon()
