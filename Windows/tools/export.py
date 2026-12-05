@@ -5,7 +5,7 @@ from functools import lru_cache
 ROOT=Path(__file__).resolve().parents[2]; ART=ROOT/'Windows/art'
 sys.path.insert(0,str(ROOT/'Tests/Art'))
 import generate as a
-source=(ROOT/'Sources/PixelDuet/Art/PetOutfit.swift').read_text()
+source=(ROOT/'Sources/PixelDuet/Art/PetOutfit.swift').read_text(encoding='utf-8')
 names=re.search(r'case (original,[^\n]+)', source).group(1).replace(' ','').split(',')
 inks={key:[int(s[2:8],16) for s in re.findall(r'0x[0-9A-F]+',rows)]
       for key,rows in re.findall(r'let (\w+): \[UInt32\] = \[([^\]]+)\]',source)}
@@ -65,7 +65,7 @@ for cat in (False,True):
  for look in names:
   for pose in a.POSES:
    atlas.extend(zlib.compress(b''.join(dress(cat,look,pose,n) for n in range(4)),9)); offsets.append(len(atlas))
-scores=[]; src=(ROOT/'Sources/PixelDuet/Runtime/DuetScore.swift').read_text()
+scores=[]; src=(ROOT/'Sources/PixelDuet/Runtime/DuetScore.swift').read_text(encoding='utf-8')
 for name,line in re.findall(r'\.init\("([^"]+)",\s*\[(.*?)\]\)',src):
     beats=[]
     for dur,orange,cat in re.findall(r'B\(([\d.]+),\s*C\(([^)]+)\),\s*C\(([^)]+)\)\)',line):
@@ -76,14 +76,14 @@ for name,line in re.findall(r'\.init\("([^"]+)",\s*\[(.*?)\]\)',src):
     assert beats and len(beats)==line.count('B('),name
     scores.append({'name':name,'beats':beats})
 assert len(scores)==42 and len(names)==11 and len(a.POSES)==48
-menu=(ROOT/'Sources/PixelDuet/Desktop/PetWardrobeMenu.swift').read_text()
+menu=(ROOT/'Sources/PixelDuet/Desktop/PetWardrobeMenu.swift').read_text(encoding='utf-8')
 labels={}
 for k,line in re.findall(r'case \.(\w+): return ([^\n]+)',menu):
     both=re.findall(r'pick\("([^"]+)", "([^"]+)"\)',line)
     labels[k]=both[::-1] if len(both)==2 else both*2
 ART.mkdir(exist_ok=True)
 (ART/'atlas.bin').write_bytes(atlas)
-(ART/'catalog.json').write_text(json.dumps(dict(poses=a.POSES,looks=names,palette=palette,labels=[labels[k] for k in names],offsets=offsets,scores=scores),separators=(',',':'),ensure_ascii=False)+'\n')
+(ART/'catalog.json').write_bytes((json.dumps(dict(poses=a.POSES,looks=names,palette=palette,labels=[labels[k] for k in names],offsets=offsets,scores=scores),separators=(',',':'),ensure_ascii=False)+'\n').encode('utf-8'))
 # The native Windows linker reads the generated .rsrc object on Windows only.
 from exe_icon import build as build_icon
 build_icon()
