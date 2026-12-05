@@ -23,7 +23,7 @@ import CryptoKit
             ($0.items.first?.representedObject as? [Int])?.first == 2
         }!
         let random = menu.items.first { $0.action == NSSelectorFromString("randomDuet") }!
-        let canvas = scene.view!.window!
+        let canvas = stage.renderSurface.window!
         let area = canvas.screen!.visibleFrame
         // Avoid both the status bar and the location of an installed copy.
         canvas.setFrameOrigin(CGPoint(x: area.minX + 10, y: min(area.maxY - canvas.frame.height, area.midY + 32)))
@@ -68,7 +68,7 @@ import CryptoKit
             }
         }
         pump(1.1)
-        precondition(scene.view!.isPaused,"test did not reach idle")
+        precondition(scene.presentationPaused,"test did not reach idle")
         let still = canvasPixels()
         if CommandLine.arguments.contains("--pixels") { precondition(still != nil, "cannot capture test canvas") }
         choose(duets, 1) // Echo jump has an unmistakable first beat.
@@ -130,10 +130,10 @@ import CryptoKit
         precondition(clicks == 1)
         choose(duets, 1)
         let limit = ProcessInfo.processInfo.systemUptime + 8
-        while !scene.view!.isPaused && ProcessInfo.processInfo.systemUptime < limit {
+        while !scene.presentationPaused && ProcessInfo.processInfo.systemUptime < limit {
             pump(0.05)
         }
-        precondition(scene.view!.isPaused, "the final named duet did not settle back to quiet idle")
+        precondition(scene.presentationPaused, "the final named duet did not settle back to quiet idle")
         choose(menu, menu.index(of: hide))
         precondition(!stage.visible)
         choose(menu, menu.index(of: hide))

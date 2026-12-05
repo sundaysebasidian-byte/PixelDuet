@@ -2,7 +2,6 @@
 import AppKit
 import SwiftUI
 import SpriteKit
-import Combine
 
 /// The optional lifecycle probe briefly orders only this process’s synthetic pet windows.
 @main enum WindowProbe {
@@ -15,7 +14,7 @@ import Combine
         let suite = "PixelDuet.DesktopProbe." + UUID().uuidString
         let isolated = UserDefaults(suiteName: suite)!
         defer { isolated.removePersistentDomain(forName: suite) }
-        let app = DesktopApp(behaviorDefaults: isolated)
+        let app = DesktopApp(preferPixels: false, behaviorDefaults: isolated)
         let menu = NSMenu()
         app.menuNeedsUpdate(menu)
         let submenus = menu.items.compactMap(\.submenu)
@@ -81,7 +80,7 @@ import Combine
         }
         let card = GlassVitalsWindow(state: VitalsPresentation(), onClose: {})
         card.applyBackdrop(solid: true)
-        guard let host = card.contentView as? NSHostingView<VitalsCard> else {
+        guard let host = card.contentView as? NativeVitalsCard else {
             fatalError("Reduce Transparency must remove the blur/compositing view")
         }
         card.applyBackdrop(solid: false)
@@ -91,6 +90,16 @@ import Combine
         precondition(card.contentView === glass)
         card.applyBackdrop(solid: true)
         precondition(card.contentView === host)
+        let rows = (host.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        precondition(rows.count == 3)
+        let origin = card.frame.origin
+        let firstFrames = rows.map { $0.accessibilityFrame() }
+        precondition(firstFrames.allSatisfy { $0.width == 218 && $0.height == 20 })
+        card.setFrameOrigin(NSPoint(x:origin.x+21,y:origin.y+37))
+        for (row, before) in zip(rows, firstFrames) {
+            precondition(row.accessibilityFrame() == before.offsetBy(dx:21,dy:37),
+                         "moving the card must move its VoiceOver rows without a repaint")
+        }
         precondition(!card.isVisible)
         print("desktop windows: stable \(actions.count) menu actions, 20 reopens; blur off/on/off, host preserved")
     }
@@ -101,7 +110,7 @@ import Combine
         NSApp.setActivationPolicy(.accessory)
         desktop.stage.show()
         defer { desktop.stage.hide() }
-        let scene = desktop.stage.scene, canvas = scene.view!.window!
+        let scene = desktop.stage.scene, canvas = desktop.stage.renderSurface.window!
         let frame = canvas.screen!.visibleFrame
         canvas.setFrameOrigin(CGPoint(x:frame.minX+16,y:frame.minY+16))
         desktop.stage.syncHitPanels()
@@ -120,13 +129,13 @@ import Combine
             // recovery. A stuck renderer still fails at the bounded deadline.
             let limit = ProcessInfo.processInfo.systemUptime + 4
             repeat { pump(0.06) }
-            while scene.view?.isPaused != true && ProcessInfo.processInfo.systemUptime < limit
-            precondition(scene.view?.isPaused == true, "static outfit must not keep rendering")
+            while !scene.presentationPaused && ProcessInfo.processInfo.systemUptime < limit
+            precondition(scene.presentationPaused, "static outfit must not keep rendering")
         }
         waitUntilPaused()
         var halves = [Set<Data>(),Set<Data>()]
         for look in [PetOutfit.original,.polar,.record] {
-            precondition(scene.view?.isPaused == true, "test must choose an outfit from quiet idle")
+            precondition(scene.presentationPaused, "test must choose an outfit from quiet idle")
             for pet in 0...1 {
                 let item = wardrobe[pet][PetOutfit.allCases.firstIndex(of:look)!]
                 precondition(NSApp.sendAction(item.action!,to:item.target,from:item))
@@ -231,7 +240,7 @@ import Combine
         // The real compositor acquires both targets, including after the renderer
         // has idled, while the empty rectangle remains click-through.
         advance(1)
-        precondition(desktop.stage.scene.view?.isPaused == true)
+        precondition(desktop.stage.scene.presentationPaused)
         for i in 0..<2 {
             let panel = pane(i)
             precondition(NSWindow.windowNumber(at: center(i), belowWindowWithWindowNumber: 0) == panel.windowNumber)
@@ -257,8 +266,11 @@ import Combine
         pointer = CGPoint(x: glass.frame.midX, y: glass.frame.midY)
         first.contentView?.mouseExited(with: tracking(.mouseExited, first))
         glass.mouseEntered(with: tracking(.mouseEntered, glass))
+        // A tracking area can emit an exit while AppKit moves or relays out
+        // the card. The native hit target, not the stale event, is decisive.
+        glass.mouseExited(with: tracking(.mouseExited, glass))
         advance(0.32)
-        precondition(card() === glass)
+        precondition(card() === glass, "a stale exit must not close the card under the pointer")
         pointer = CGPoint(x: -9_999, y: -9_999)
         glass.mouseExited(with: tracking(.mouseExited, glass))
         advance(0.32)
@@ -290,7 +302,7 @@ import Combine
     @MainActor private static func verifyPresentation() {
         let state = VitalsPresentation()
         var updates = 0
-        let subscription = state.objectWillChange.sink { updates += 1 }
+        state.didChange = { _ in updates += 1 }
         state.accept(DisplayVitals(cpu: 0.4, memory: 50.1, battery: 95.0))
         state.accept(DisplayVitals(cpu: 0.3, memory: 50.3, battery: 95.1))
         precondition(updates == 1 && state.values.cpu == 0 && state.values.memory == 50)
@@ -301,7 +313,6 @@ import Combine
             precondition(symbol == "battery.\(name)percent" && NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil)
         }
         precondition(VitalsPresentation.batterySymbol(nil) == "minus")
-        withExtendedLifetime(subscription) {}
     }
 
     /// Compare the direct per-frame mapping against the original AppKit / SpriteKit

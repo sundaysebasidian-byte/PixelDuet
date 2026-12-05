@@ -14,7 +14,7 @@ import AppKit
         stage.show()
         func target(_ i:Int) -> (NSWindow,NSView) {
             let frame = stage.anchor(for:i)
-            let windows = NSApp.windows.filter { $0.isVisible && $0 != stage.scene.view?.window &&
+            let windows = NSApp.windows.filter { $0.isVisible && $0 != stage.renderSurface.window &&
                                                 abs($0.frame.midX-frame.midX)<0.5 && abs($0.frame.midY-frame.midY)<0.5 }
             precondition(windows.count == 1, "expected one native input window at a pet")
             return (windows[0],windows[0].contentView!)

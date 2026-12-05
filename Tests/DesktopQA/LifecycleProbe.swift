@@ -25,13 +25,13 @@ import SpriteKit
         }
         func petWindow(_ stage: DesktopStage, _ pet: Int) -> NSWindow {
             let frame = stage.anchor(for: pet)
-            return NSApp.windows.first { $0.isVisible && $0.frame == frame && $0 != stage.scene.view?.window }!
+            return NSApp.windows.first { $0.isVisible && $0.frame == frame && $0 != stage.renderSurface.window }!
         }
         var pressed = false, polls = 0
         let first = DesktopStage { polls += 1; return pressed }
         first.scene.setBehavior(.quiet)
         first.show()
-        let firstCanvas = first.scene.view!.window!
+        let firstCanvas = first.renderSurface.window!
         let area = firstCanvas.screen!.visibleFrame
         firstCanvas.setFrameOrigin(CGPoint(x: area.minX + 12, y: area.minY + 12))
         first.syncHitPanels()
@@ -71,7 +71,8 @@ import SpriteKit
         let suite = "PixelDuet.LifecycleProbe." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        let desktop = DesktopApp(behaviorDefaults: defaults, pointerLocation: { CGPoint(x: -9000, y: -9000) })
+        let checkPixelClock = CommandLine.arguments.contains("--pixels")
+        let desktop = DesktopApp(preferPixels: checkPixelClock, behaviorDefaults: defaults, pointerLocation: { CGPoint(x: -9000, y: -9000) })
         let stage = desktop.stage
         let scene = stage.scene
         let launch = Notification(name: NSApplication.didFinishLaunchingNotification, object: app)
@@ -79,7 +80,7 @@ import SpriteKit
         defer { desktop.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification, object: app)) }
         scene.setReducedMotion(false)
         scene.setBehavior(.quiet)
-        let canvas = scene.view!.window!
+        let canvas = stage.renderSurface.window!
         let work = canvas.screen!.visibleFrame
         canvas.setFrameOrigin(CGPoint(x: work.midX - DesktopStage.size.width / 2,
                                       y: work.maxY - DesktopStage.size.height))
@@ -123,8 +124,13 @@ import SpriteKit
         // The reopened view may need a few frames before it renders; movement must still start promptly.
         var moved = false
         for _ in 0..<12 where !moved { pump(0.1); moved = scene.children[0].position != at }
-        precondition(moved, "native movement did not return after workspace transitions: \(at), \(scene.children.map(\.position)), paused \(scene.view?.isPaused ?? true)")
+        precondition(moved, "native movement did not return after workspace transitions: \(at), \(scene.children.map(\.position)), paused \(scene.presentationPaused)")
         print("session: repeated switch-out/sleep/wake/return restores movement but respects manual hide")
+        if checkPixelClock {
+            precondition(stage.renderSurface is PixelCanvas, "PixelCanvas recovery test must not silently fall back to SKView")
+            precondition(!scene.presentationPaused && scene.completedFrames > 2)
+            return
+        }
 
         // Simulate a lost display link by withholding frames on the original view.
         // The real replacement SpriteKit view must paint and move the same scene.

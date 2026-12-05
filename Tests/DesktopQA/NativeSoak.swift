@@ -75,7 +75,7 @@ import CryptoKit
         var clicks = 0
         desktop.stage.onClick = { pet in clicks += 1; scene.triggerSolo(pet:pet,index:8) }
         desktop.stage.show()
-        let canvas = scene.view!.window!
+        let canvas = stage.renderSurface.window!
         let args = CommandLine.arguments
         let useRecordedScreen = args.contains("--recorded-stage")
         let recordedAnchor = CGPoint(x: 953, y: 1089)
@@ -92,7 +92,7 @@ import CryptoKit
         }! }
         emit("test display scale=\(canvas.backingScaleFactor), canvas=\(canvas.frame)")
         scene.setBehavior(.playful)
-        var starts = 0, restored = 0, previousView = scene.view
+        var starts = 0, restored = 0, previousView = stage.renderSurface
         var transitions = 0, maxFrameGap = 0.0, lastActiveTime = now()
         var previousCompleted = scene.completedFrames, lastWarning = now()
         var minFootprint = UInt64.max, maxFootprint: UInt64 = 0
@@ -179,9 +179,9 @@ import CryptoKit
                     }
                 }
                 if !saving { precondition(now() - lastActiveTime < 22, "render callback unexpectedly stopped") }
-                if previousView !== scene.view { restored += 1; previousView = scene.view }
+                if previousView !== stage.renderSurface { restored += 1; previousView = stage.renderSurface }
                 if stage.visible { checkHits() }
-                guard scene.view!.isPaused == false else {
+                guard scene.presentationPaused == false else {
                     if now() - lastActiveTime > 11 && now() - lastWarning > 3 && !explicitSaving {
                         lastWarning = now()
                         emit("warning: no rendering burst in \(now() - lastActiveTime)s; awaitingFrame=\(scene.awaitingFrames)")
@@ -261,7 +261,7 @@ import CryptoKit
             scene.setEnergySaving(false)
             scene.setBehavior(.quiet)
             pump(4.5)
-            precondition(scene.view?.isPaused == true)
+            precondition(scene.presentationPaused)
             // Use the same stand-alone capture queue as the soak. Running
             // screencapture.waitUntilExit() on AppKit's thread starves the
             // renderer we are trying to observe and obscures failure diagnosis.
@@ -289,9 +289,9 @@ import CryptoKit
             let echo = duets.item(at: 1)!
             precondition(echo.isEnabled && echo.target === desktop && echo.action != nil)
             let before = scene.completedFrames
-            let originalView = scene.view
+            let originalView = stage.renderSurface
             duets.performActionForItem(at: 1)
-            precondition(scene.awaitingFrames && scene.view?.isPaused == false,
+            precondition(scene.awaitingFrames && !scene.presentationPaused,
                          "the native menu did not start rendering the requested duet")
             var changed = Set<SHA256.Digest>()
             var captureOK = 0, unchanged = 0, missed = 0
@@ -303,7 +303,7 @@ import CryptoKit
                 if frame == resting { unchanged += 1 } else { changed.insert(frame) }
             }
             let made = scene.completedFrames - before
-            emit("terminal action: native frames=\(made), valid captures=\(captureOK), unchanged=\(unchanged), missing=\(missed), distinct new pixels=\(changed.count), renderer replaced=\(scene.view !== originalView), occlusionVisible=\(canvas.occlusionState.contains(.visible))")
+            emit("terminal action: native frames=\(made), valid captures=\(captureOK), unchanged=\(unchanged), missing=\(missed), distinct new pixels=\(changed.count), renderer replaced=\(stage.renderSurface !== originalView), occlusionVisible=\(canvas.occlusionState.contains(.visible))")
             precondition(made > 2 && changed.count >= 2, "after soak, a native menu action must visibly advance through multiple frames")
             func awaitOwn(_ pet: Int) -> (NSWindow, CGPoint) {
                 // AppKit reports the new frame immediately. WindowServer confirms

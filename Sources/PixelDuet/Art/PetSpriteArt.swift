@@ -11,11 +11,37 @@ enum PetSpriteArt {
     private static let stillFrames = [0,2,1,1,2,1,0,0,2,0,0,0,1,1,2,1,1,0,1,1,2,0,2,1,2,0,2,2,2,2,2,1,1,2,1,2,0,2,2,2,1,0,1,1,2,0,1,2]
     private static let colorSpace = CGColorSpaceCreateDeviceRGB()
     private static let pixelColors = PetSpritePixels.colors.map(\.bigEndian)
-    private static var cache = [(outfit: PetOutfit, texture: SKTexture)?](repeating: nil, count: PetSpritePixels.offsets.count - 1)
+    // Four phases per pet fit twice over. Keep only the recently used textures;
+    // the original compact atlas remains the authoritative source for a cache miss.
+    // Independent fixed-cost rings stop a long session from pinning every GPU allocation.
+    private struct RecentFrames {
+        var entries = [(slot: Int, outfit: PetOutfit, texture: SKTexture)?](repeating: nil, count: 8)
+        var next = 0
+        mutating func texture(slot: Int, outfit: PetOutfit, make: () -> SKTexture) -> SKTexture {
+            if let i = entries.firstIndex(where: { $0?.slot == slot }) {
+                if let hit = entries[i], hit.outfit == outfit { return hit.texture }
+                let texture = make()
+                entries[i] = (slot, outfit, texture)
+                return texture
+            }
+            let texture = make()
+            entries[next] = (slot, outfit, texture)
+            next = (next + 1) % entries.count
+            return texture
+        }
+    }
+    private static var cache = [RecentFrames(), RecentFrames()]
 
     static func texture(character: String, pose: String, frame: Int, reducedMotion: Bool = false, outfit: PetOutfit = .original) -> SKTexture {
         texture(pet: character == "cat" ? 1 : 0, action: indices[pose] ?? 0,
                 frame: frame, reducedMotion: reducedMotion, outfit: outfit)
+    }
+
+    static func frameImage(pet: Int, pose: String, frame: Int, reducedMotion: Bool, outfit: PetOutfit) -> CGImage {
+        let action = indices[pose] ?? 0
+        let phase = reducedMotion ? stillFrames[action] : frame & 3
+        let slot = Int(PetSpritePixels.slots[(pet * poseIDs.count + action) * 4 + phase])
+        return image(slot: slot, cat: pet == 1, outfit: outfit)
     }
 
     /// Swatches and previews: the same pixels, without replacing a cached live texture.
@@ -56,11 +82,10 @@ enum PetSpriteArt {
         let a = poseIDs.indices.contains(action) ? action : 0
         let f = reducedMotion ? stillFrames[a] : frame & 3
         let key = Int(PetSpritePixels.slots[((pet == 1 ? poseIDs.count : 0) + a) * 4 + f])
-        if let hit = cache[key], hit.outfit == outfit { return hit.texture }
-        let tex = SKTexture(cgImage: image(slot: key, cat: pet == 1, outfit: outfit))
-        tex.filteringMode = .nearest
-        // At most one texture per atlas slot, independent of outfit count.
-        cache[key] = (outfit, tex)
-        return tex
+        return cache[pet].texture(slot: key, outfit: outfit) {
+            let texture = SKTexture(cgImage: image(slot: key, cat: pet == 1, outfit: outfit))
+            texture.filteringMode = .nearest
+            return texture
+        }
     }
 }

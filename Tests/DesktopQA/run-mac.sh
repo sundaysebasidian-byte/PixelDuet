@@ -20,6 +20,7 @@ case " $* " in
   *" --resume "*)
     swiftc -j 2 -target "$(uname -m)-apple-macosx14.0" -parse-as-library $(find Sources/PixelDuet -name '*.swift' ! -name main.swift) Tests/DesktopQA/LifecycleProbe.swift -o "$tmp/resume"
     "$tmp/resume"
+    "$tmp/resume" --pixels
     ;;
 esac
 

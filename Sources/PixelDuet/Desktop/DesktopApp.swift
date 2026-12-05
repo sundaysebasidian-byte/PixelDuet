@@ -2,7 +2,7 @@
 import AppKit
 
 @MainActor final class DesktopApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    let stage = DesktopStage()
+    let stage: DesktopStage
     let presentation = VitalsPresentation()
     private let updates = PixelDuetUpdater()
     private let behaviorDefaults: UserDefaults
@@ -25,7 +25,8 @@ import AppKit
     private var powerObserver: NSObjectProtocol?
     var onSamplerState: ((Bool, Bool) -> Void)?
 
-    init(behaviorDefaults: UserDefaults = .standard, pointerLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation }) {
+    init(preferPixels: Bool = true, behaviorDefaults: UserDefaults = .standard, pointerLocation: @escaping () -> CGPoint = { NSEvent.mouseLocation }) {
+        self.stage = DesktopStage(preferPixels: preferPixels)
         self.behaviorDefaults = behaviorDefaults
         self.pointerLocation = pointerLocation
         super.init()
@@ -142,13 +143,19 @@ import AppKit
             if let pet = self.hoveredPet, self.stage.isPointerOverPet(pet, at: self.pointerLocation()) {
                 self.activePet = pet
                 self.showPanel(pinned: false)
-            } else if !self.hoveringVitals {
+            } else if !self.hoveringVitals && !self.pointerIsOnVisibleCard() {
                 self.hoveredPet = nil
                 self.closePanel()
             }
         }
         hoverWork = task
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: task)
+    }
+    private func pointerIsOnVisibleCard() -> Bool {
+        guard let glass, glass.isVisible else { return false }
+        let pointer = pointerLocation()
+        return glass.frame.contains(pointer) &&
+            NSWindow.windowNumber(at: pointer, belowWindowWithWindowNumber: 0) == glass.windowNumber
     }
     private func showPanel(pinned: Bool = true) {
         if userHidden { userHidden = false; refreshPresence() }
@@ -175,6 +182,7 @@ import AppKit
         panelPinned = false
         guard panelVisible else { return }
         glass?.orderOut(nil)
+        glass = nil
         onSamplerState?(stage.visible, false)
     }
     private func alignPanelIfShown() {

@@ -21,7 +21,7 @@ jobs:
         run: sh Tests/RuntimeQA/run-mac.sh
       - name: SpriteKit motion probe
         run: |
-          swiftc -parse-as-library Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/MotionProbe.swift -o "$RUNNER_TEMP/motion"
+          swiftc -parse-as-library Sources/PixelDuet/Desktop/PixelCanvas.swift Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/MotionProbe.swift -o "$RUNNER_TEMP/motion"
           "$RUNNER_TEMP/motion"
       - name: Wardrobe probe
         run: |
