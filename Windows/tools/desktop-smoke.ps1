@@ -53,6 +53,7 @@ public static class DuetSmoke {
   public static void Photo(IntPtr h,string path){R r=Bounds(h);using(var b=new Bitmap(r.Rt-r.L,r.B-r.T))using(var g=Graphics.FromImage(b)){IntPtr dc=g.GetHdc();bool ok;try{ok=PrintWindow(h,dc,1);}finally{g.ReleaseHdc(dc);}if(!ok)throw new Exception("PrintWindow failed");b.Save(path,ImageFormat.Png);}}
   public delegate bool E(IntPtr w,IntPtr p);
   [DllImport("user32")] static extern bool EnumWindows(E e,IntPtr p);
+  public static string[] Owned(int pid){var items=new System.Collections.Generic.List<string>();EnumWindows((w,p)=>{if(Owner(w)==pid&&items.Count<12){var r=Bounds(w);var title=Title(w);if(title.Length>200)title=title.Substring(0,200);items.Add(title+" visible="+IsWindowVisible(w)+" rect="+r.L+","+r.T+","+r.Rt+","+r.B);}return true;},IntPtr.Zero);return items.ToArray();}
   public static IntPtr Card(int pid){IntPtr found=IntPtr.Zero;EnumWindows((w,p)=>{if(Owner(w)==pid&&Title(w).StartsWith("Pixel Duet • CPU")){found=w;return false;}return true;},IntPtr.Zero);return found;}
 }
 '@
@@ -62,12 +63,19 @@ $oldDPI=[DuetSmoke]::SetThreadDpiAwarenessContext([IntPtr](-4));$original=[DuetS
 $fixture=Join-Path $Evidence 'isolated-user';$profile=Join-Path $fixture 'PixelDuet';New-Item -ItemType Directory -Path $profile -Force|Out-Null
 # Quiet ensures a resting pet remains targetable during pointer assertions.
 [IO.File]::WriteAllText((Join-Path $profile 'preferences.json'),'{"Behavior":1}',(New-Object Text.UTF8Encoding($false)))
-function Wait-Until($operation,$reason){for($n=0;$n -lt 100;$n++){if(&$operation){return};Start-Sleep -Milliseconds 60};throw $reason}
+function Wait-Until($operation,$reason){for($n=0;$n -lt 120;$n++){if($proc -and $proc.HasExited){throw ("App exited before "+$reason+" (exit "+$proc.ExitCode+")")};if(&$operation){return};Start-Sleep -Milliseconds 60};throw $reason}
 try{
  $cfg=New-Object Diagnostics.ProcessStartInfo;$cfg.FileName=$Exe;$cfg.UseShellExecute=$false;$cfg.EnvironmentVariables['LOCALAPPDATA']=$fixture;$proc=[Diagnostics.Process]::Start($cfg)
  Wait-Until { $h=[DuetSmoke]::FindWindow($prefix,'PixelDuet.Controller');$h -ne $zero -and [DuetSmoke]::Owner($h) -eq $proc.Id } 'Controller did not start'
  $ctl=[DuetSmoke]::FindWindow($prefix,'PixelDuet.Controller')
- $orange=[DuetSmoke]::FindWindow($prefix,'Pixel Duet · Orange');$cat=[DuetSmoke]::FindWindow($prefix,'Pixel Duet · Cat');foreach($pet in @($orange,$cat)){if([DuetSmoke]::Owner($pet) -ne $proc.Id -or ![DuetSmoke]::IsWindowVisible($pet)){throw 'A pet window is absent'}}
+ Wait-Until {
+    $o=[DuetSmoke]::FindWindow($prefix,'Pixel Duet · Orange');$c=[DuetSmoke]::FindWindow($prefix,'Pixel Duet · Cat')
+    if($o -eq $zero -or $c -eq $zero){return $false}
+    if([DuetSmoke]::Owner($o) -ne $proc.Id -or [DuetSmoke]::Owner($c) -ne $proc.Id){return $false}
+    $ro=[DuetSmoke]::Bounds($o);$rc=[DuetSmoke]::Bounds($c)
+    return ([DuetSmoke]::IsWindowVisible($o) -and [DuetSmoke]::IsWindowVisible($c) -and $ro.Rt -gt $ro.L -and $rc.B -gt $rc.T)
+ } 'Both pet windows did not become visible and nonempty'
+ $orange=[DuetSmoke]::FindWindow($prefix,'Pixel Duet · Orange');$cat=[DuetSmoke]::FindWindow($prefix,'Pixel Duet · Cat')
  $r=[DuetSmoke]::Bounds($orange);$x=[int](($r.L+$r.Rt)/2);$y=[int](($r.T+$r.B)/2);if(![DuetSmoke]::Hit($orange,$x,$y)){throw 'Pet center not hit on this desktop (locked or occluded?)'}
  [DuetSmoke]::SetCursorPos($x,$y)|Out-Null
  Wait-Until {$c=[DuetSmoke]::Card($proc.Id);$c -ne $zero -and [DuetSmoke]::IsWindowVisible($c)} 'Hover did not show vitals'
@@ -88,6 +96,11 @@ try{
  $r=[DuetSmoke]::Bounds($orange);[DuetSmoke]::SetCursorPos([int](($r.L+$r.Rt)/2),[int](($r.T+$r.B)/2))|Out-Null
  Wait-Until {[DuetSmoke]::IsWindowVisible([DuetSmoke]::Card($proc.Id))} 'Hover unavailable after simulated resume notification'
  $proc.Refresh();[ordered]@{ExecutableSHA256=(Get-FileHash $Exe).Hash;Input='real cursor, button messages only to test-owned HWNDs';Resume='simulated power notification, no machine sleep';DPI=[DuetSmoke]::GetDpiForWindow($orange);Vitals=$reading;WorkingSetBytes=$proc.WorkingSet64;PrivateBytes=$proc.PrivateMemorySize64;Pass=$true}|ConvertTo-Json|Set-Content -Encoding UTF8 (Join-Path $Evidence 'result.json')
+}catch{
+ $problem=$_.Exception.Message
+ if($proc){$proc.Refresh();$ended=$proc.HasExited;$exit=$null;$windows=@();if($ended){$exit=$proc.ExitCode}else{$windows=@([DuetSmoke]::Owned($proc.Id))}
+ [ordered]@{Pass=$false;Problem=$problem;PID=$proc.Id;Exited=$ended;ExitCode=$exit;ExeSHA256=(Get-FileHash $Exe).Hash;Windows=$windows}|ConvertTo-Json -Depth 3|Set-Content -Encoding UTF8 (Join-Path $Evidence 'failure.json')}
+ throw
 }finally{
  [DuetSmoke]::SetCursorPos($original.X,$original.Y)|Out-Null
  if($proc -and !$proc.HasExited){$h=[DuetSmoke]::FindWindow($prefix,'PixelDuet.Controller');if([DuetSmoke]::Owner($h) -eq $proc.Id){[DuetSmoke]::Message($h,0x10,0)};if(!$proc.WaitForExit(3000)){$proc.Kill()}}

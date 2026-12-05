@@ -169,6 +169,9 @@ func copyExe(from, to string) error {
 	name := tmp.Name()
 	defer os.Remove(name)
 	_, e = io.Copy(tmp, src)
+	if e == nil {
+		e = tmp.Sync()
+	}
 	end := tmp.Close()
 	if e != nil {
 		return e
@@ -216,6 +219,9 @@ func apply(pid int) error {
 	}
 	defer os.Remove(out.Name())
 	e = verifyContent(f, m, out)
+	if e == nil {
+		e = out.Sync()
+	}
 	end := out.Close()
 	if e != nil {
 		return e

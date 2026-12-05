@@ -119,3 +119,21 @@ func TestInterruptedRecoveryNeverClobbersUnknownImage(t *testing.T) {
 		t.Fatal("previous image not recovered")
 	}
 }
+func TestNextUpgradeReplacesExistingBackup(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "main")
+	bak := target + ".previous"
+	os.WriteFile(target, []byte("two"), 0600)
+	os.WriteFile(bak, []byte("one"), 0600)
+	stage := filepath.Join(root, "three")
+	os.WriteFile(stage, []byte("three"), 0600)
+	if e := replaceWindowsFile(target, stage, bak); e != nil {
+		t.Fatal(e)
+	}
+	for f, expect := range map[string]string{target: "three", bak: "two"} {
+		s, e := os.ReadFile(f)
+		if e != nil || string(s) != expect {
+			t.Fatalf("%s: %q, %v", f, s, e)
+		}
+	}
+}
