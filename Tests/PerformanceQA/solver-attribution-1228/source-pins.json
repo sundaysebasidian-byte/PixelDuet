@@ -1,0 +1,23 @@
+{
+  "Sources/PixelDuet/Art/PetOutfit.swift": "92c67d3a7dadf05f046719bec93db6830f24f024",
+  "Sources/PixelDuet/Art/PetSpriteArt.swift": "9e1cdda7315289dc6df5c88719f4c25374a5ce0b",
+  "Sources/PixelDuet/Art/PetSpritePixels.swift": "b22b3cfc5fce6a5bf29d89ef90e6f25f5de2f0d6",
+  "Sources/PixelDuet/Desktop/DesktopApp.swift": "ab5fe56cc4306cf675b132b414ee0ac03b6898c6",
+  "Sources/PixelDuet/Desktop/DesktopPlacement.swift": "3a9af0542b70c693678c94941c51f56321aa90b1",
+  "Sources/PixelDuet/Desktop/DesktopSampling.swift": "03ef41ab5c0d6314ad69d7b49d13bc319a94a5fa",
+  "Sources/PixelDuet/Desktop/DesktopStage.swift": "9be8841e222d6fa73731559d09afda0f0507a578",
+  "Sources/PixelDuet/Desktop/NativeVitalsCard.swift": "c621952b6088f82bde2b5b0969b42be247133981",
+  "Sources/PixelDuet/Desktop/PetWardrobeMenu.swift": "3e15aea2e64415829ba94835470130ca843652a6",
+  "Sources/PixelDuet/Desktop/PixelCanvas.swift": "b72a88a71e6188aa9ae451df9608d5e0c9f75cd8",
+  "Sources/PixelDuet/Desktop/VitalsPanel.swift": "5d21f1cf0400117f34a382063c6bc0bb87ee942f",
+  "Sources/PixelDuet/Runtime/DuetPhysics.swift": "55bb0188279c91f4dca23e06c0cfdfddb84cc7ba",
+  "Sources/PixelDuet/Runtime/DuetScene.swift": "fd41e878a0de896fdcb781a2222579aafb14d59c",
+  "Sources/PixelDuet/Runtime/DuetScore.swift": "06d1b7b87fccdd1e6535e9dcf54f0765c25f06ae",
+  "Sources/PixelDuet/Telemetry/VitalSample.swift": "6828e03d4f370b0eab2868610ba233241732902f",
+  "Sources/PixelDuet/Telemetry/VitalSampler.swift": "5c49984ec0f39cedce70213b3490ebe8ea5e1d02",
+  "Sources/PixelDuet/Updates/PixelDuetUpdater.swift": "58e29de893f8a8ec89ea7be9f15a750eee7e1bb5",
+  "Sources/PixelDuet/Updates/PixelSparkleInstall.swift": "64b6491cf2e9e0f6949219c9f5865e08d8c81754",
+  "Sources/PixelDuet/Updates/PixelUpdateTransfer.swift": "24ebffeee786dea6c041f62ffb5686c29af38e8f",
+  "Sources/PixelDuet/Updates/PixelUpdateTrust.swift": "27fb3080ee0e4b359eedd6d12fc3d8e8c72cd45d",
+  "Sources/PixelDuet/main.swift": "b3b2affbb7bec76a21258222a501d42d3e42eef4"
+}

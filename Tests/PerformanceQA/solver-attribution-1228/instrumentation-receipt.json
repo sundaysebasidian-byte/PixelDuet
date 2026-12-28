@@ -1,0 +1,34 @@
+{
+  "candidate": {
+    "paths": [
+      "Art/PetSpriteArt.swift",
+      "Desktop/DesktopApp.swift",
+      "Desktop/DesktopSampling.swift",
+      "Desktop/DesktopStage.swift",
+      "Desktop/PixelCanvas.swift",
+      "Runtime/DuetScene.swift",
+      "Telemetry/VitalSampler.swift",
+      "Updates/PixelDuetUpdater.swift"
+    ],
+    "wrappedChangedGetters": {
+      "position": 1,
+      "velocity": 4
+    }
+  },
+  "head": {
+    "paths": [
+      "Art/PetSpriteArt.swift",
+      "Desktop/DesktopApp.swift",
+      "Desktop/DesktopSampling.swift",
+      "Desktop/DesktopStage.swift",
+      "Desktop/PixelCanvas.swift",
+      "Runtime/DuetScene.swift",
+      "Telemetry/VitalSampler.swift",
+      "Updates/PixelDuetUpdater.swift"
+    ],
+    "wrappedChangedGetters": {
+      "position": 6,
+      "velocity": 14
+    }
+  }
+}
