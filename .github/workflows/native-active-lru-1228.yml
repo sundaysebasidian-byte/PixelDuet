@@ -1,0 +1,54 @@
+name: PixelDuet single native active LRU acceptance
+on:
+  push:
+    branches: ['qa/pixelduet-active-lru-1228']
+permissions:
+  contents: read
+concurrency:
+  group: pixelduet-active-lru-1228-single
+  cancel-in-progress: false
+jobs:
+  native:
+    if: ${{ github.repository == 'sundaysebasidian-byte/PixelDuet' && github.event_name == 'push' && github.ref == 'refs/heads/qa/pixelduet-active-lru-1228' && github.event.before == '46b0dd7e597a9da640fedfe6a253074e420aefbe' && github.event.after == github.sha && github.run_attempt == 1 && toJSON(github.event.created) == 'false' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify immutable overlay and source trees
+        timeout-minutes: 5
+        env:
+          EXPECTED_MANIFEST: 39c56bf73390a4b83d30419a1bcbe3bdbc7bfa0877ee07beb659be7a5cfe80d7
+        run: |
+          set -euo pipefail
+          root=Tests/PerformanceQA/active-lru-1228
+          test "$(shasum -a 256 "$root/manifest.json" | cut -d ' ' -f1)" = "$EXPECTED_MANIFEST"
+          bash "$root/controller.sh" prepare
+      - name: Original candidate artwork build unit scene motion wardrobe placement texture and cache checks
+        timeout-minutes: 17
+        run: bash Tests/PerformanceQA/active-lru-1228/controller.sh ci
+      - name: Original candidate desktop window menu lifecycle and input checks
+        timeout-minutes: 8
+        run: bash Tests/PerformanceQA/active-lru-1228/controller.sh ci-desktop
+      - name: Uninstrumented primary-renderer A/A and three-way paired A/B
+        timeout-minutes: 22
+        run: bash Tests/PerformanceQA/active-lru-1228/controller.sh benchmark
+      - name: Separate instrumented native stage attribution
+        timeout-minutes: 8
+        run: bash Tests/PerformanceQA/active-lru-1228/controller.sh diagnose
+      - name: Strict original contract and separate actual 20 percent user objectives
+        timeout-minutes: 2
+        run: bash Tests/PerformanceQA/active-lru-1228/controller.sh report
+      - name: Preserve native raw and source identity without binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixelDuet-native-active-lru-1228-custody
+          path: ${{ runner.temp }}/pixel-lru-custody/
+          if-no-files-found: warn
+          retention-days: 7

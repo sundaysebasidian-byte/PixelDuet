@@ -1,0 +1,87 @@
+#if os(macOS)
+import AppKit
+import SpriteKit
+import QuartzCore
+import Metal
+
+/// SpriteKit still steps the original scene, contacts and score. Two small layers
+/// show the original pixel data without allocating a Metal drawable per frame.
+@MainActor final class PixelCanvas: NSView, DuetFrameClock {
+    private let solver: SKRenderer
+    private let sprites = [CALayer(), CALayer()]
+    private var originals: [CGImage?] = [nil, nil]
+    private var ticker: DispatchSourceTimer?
+    private var simulatedTime: TimeInterval = 1
+    private var previousTick: TimeInterval?
+    var preferredFramesPerSecond = 30 {
+        didSet { if oldValue != preferredFramesPerSecond && !isPaused { restartClock() } }
+    }
+    var isPaused = true {
+        didSet {
+            guard oldValue != isPaused else { return }
+            previousTick = nil
+            if isPaused { ticker?.cancel(); ticker = nil }
+            else { restartClock() }
+        }
+    }
+    init?(frame: NSRect, scene: DuetScene) {
+        guard let device = MTLCreateSystemDefaultDevice() else { return nil }
+        solver = SKRenderer(device: device)
+        super.init(frame: frame)
+        // Layer-hosting, not layer-backing: this transparent container never
+        // draws a 308×132 backing image; only the two original sprite layers do.
+        let container = CALayer()
+        container.frame = bounds
+        self.layer = container
+        wantsLayer = true
+        for sprite in sprites {
+            sprite.bounds = CGRect(x:0,y:0,width:64,height:56)
+            sprite.magnificationFilter = .nearest
+            sprite.minificationFilter = .nearest
+            sprite.actions = ["contents":NSNull(),"position":NSNull(),"bounds":NSNull(),"orderIn":NSNull(),"orderOut":NSNull()]
+            layer?.addSublayer(sprite)
+        }
+        autoresizingMask = [.width,.height]
+        solver.scene = scene
+    }
+    required init?(coder: NSCoder) { return nil }
+    // SpriteKit interprets the atlas RGB bytes in the screen's native profile.
+    // Relabel (not convert) the same immutable bytes; otherwise a wide-gamut
+    // external screen desaturates the characters noticeably after this change.
+    private func refreshColor(_ pet: Int) {
+        guard let image = originals[pet] else { return }
+        let destination = window?.screen?.colorSpace?.cgColorSpace
+        sprites[pet].contents = destination.flatMap { image.copy(colorSpace:$0) } ?? image
+    }
+    func show(_ image: CGImage, for pet: Int) {
+        originals[pet] = image
+        refreshColor(pet)
+    }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        for pet in originals.indices { refreshColor(pet) }
+    }
+    func place(_ pet: Int, at point: CGPoint) {
+        let snapped = CGPoint(x:point.x.rounded(),y:point.y.rounded())
+        if sprites[pet].position != snapped { sprites[pet].position = snapped }
+    }
+    func restartClock() {
+        ticker?.cancel()
+        guard !isPaused else { ticker = nil; return }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        let period = DispatchTimeInterval.nanoseconds(1_000_000_000 / max(preferredFramesPerSecond,1))
+        timer.schedule(deadline:.now(),repeating:period,leeway:.milliseconds(1))
+        timer.setEventHandler { [weak self] in
+            guard let self, !self.isPaused else { return }
+            let now = CACurrentMediaTime()
+            // Never integrate hours of sleep or the elapsed span of a paused score.
+            // Use exactly the scene's normal wall-clock intervals during playback.
+            if let last = self.previousTick { self.simulatedTime += max(0,min(now-last,0.25)) }
+            self.previousTick = now
+            self.solver.update(atTime: self.simulatedTime)
+        }
+        ticker = timer; timer.resume()
+    }
+    deinit { ticker?.cancel() }
+}
+#endif

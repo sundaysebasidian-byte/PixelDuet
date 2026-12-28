@@ -1,0 +1,92 @@
+--- a/Sources/PixelDuet/Art/PetSpriteArt.swift
++++ b/Sources/PixelDuet/Art/PetSpriteArt.swift
+@@ -2,6 +2,25 @@
+ import Foundation
+ import SpriteKit
+ 
++/// An eight-bit permutation of fixed cache slots, ordered oldest to newest.
++/// Each two-bit field is one index in 0..<4. Touch removes that index and
++/// appends it without moving any object records or growing cache storage.
++struct FourFrameRecency {
++    private var order: UInt8 = 0b11_10_01_00
++    var oldest: Int { Int(order & 3) }
++    mutating func touch(_ index: Int) {
++        let slot = UInt8(index)
++        assert(slot < 4)
++        if order >> 6 == slot { return }
++        // Preserve fields older than the touched slot; shift newer fields down.
++        let lowerMask: UInt8
++        if order & 3 == slot { lowerMask = 0 }
++        else if (order >> 2) & 3 == slot { lowerMask = 3 }
++        else { lowerMask = 15 }
++        order = (order & lowerMask) | ((order >> 2) & ~lowerMask) | (slot << 6)
++    }
++}
++
+ /// Original pixel sprites. Cache is populated only for poses that are actually displayed.
+ @MainActor
+ enum PetSpriteArt {
+@@ -37,23 +56,24 @@
+     private struct RecentImages {
+         var entries = [(slot: Int, image: CGImage)?](repeating: nil, count: 4)
+         var outfit: PetOutfit?
++        private var recency = FourFrameRecency()
+         mutating func image(slot: Int, outfit selected: PetOutfit, make: () -> CGImage) -> CGImage {
+             if outfit != selected {
+                 for i in entries.indices { entries[i] = nil }
++                recency = FourFrameRecency()
+                 outfit = selected
+             }
+-            // Move the hit to most recent instead of FIFO eviction: a new pose
+-            // can share one old slot, and it must survive the first new cycle.
++            // Preserve exact LRU eviction without moving the strong CGImage records.
+             for i in entries.indices {
+                 if let hit = entries[i], hit.slot == slot {
+-                    for j in i..<(entries.count - 1) { entries[j] = entries[j + 1] }
+-                    entries[entries.count - 1] = hit
++                    recency.touch(i)
+                     return hit.image
+                 }
+             }
+             let result = make()
+-            for j in 0..<(entries.count - 1) { entries[j] = entries[j + 1] }
+-            entries[entries.count - 1] = (slot, result)
++            let i = recency.oldest
++            entries[i] = (slot, result)
++            recency.touch(i)
+             return result
+         }
+     }
+--- a/Sources/PixelDuet/Desktop/PixelCanvas.swift
++++ b/Sources/PixelDuet/Desktop/PixelCanvas.swift
+@@ -13,8 +13,10 @@
+     }
+     private var entries: [Entry?] = .init(repeating: nil, count: 4)
+     private var profile: CGColorSpace?
++    private var recency = FourFrameRecency()
+     mutating func reset() {
+         for i in entries.indices { entries[i] = nil }
++        recency = FourFrameRecency()
+         profile = nil
+     }
+     mutating func image(_ original: CGImage, destination: CGColorSpace?) -> CGImage {
+@@ -31,15 +33,15 @@
+         guard let destination else { return original }
+         for i in entries.indices {
+             if let hit = entries[i], hit.original === original {
+-                for j in i..<(entries.count - 1) { entries[j] = entries[j + 1] }
+-                entries[entries.count - 1] = hit
++                recency.touch(i)
+                 return hit.output
+             }
+         }
+         // A failed relabel is not cached; preserve the original retry semantics.
+         guard let output = original.copy(colorSpace: destination) else { return original }
+-        for j in 0..<(entries.count - 1) { entries[j] = entries[j + 1] }
+-        entries[entries.count - 1] = Entry(original: original, output: output)
++        let i = recency.oldest
++        entries[i] = Entry(original: original, output: output)
++        recency.touch(i)
+         return output
+     }
+ }

@@ -1,0 +1,126 @@
+{
+  "CONTROLLER-README.md": {
+    "bytes": 3874,
+    "sha256": "3aec671281dd74de3783ae05392f29538ff0de7125daab55926d0bf9e8be2adc"
+  },
+  "candidate.patch": {
+    "bytes": 3950,
+    "sha256": "4dc60321a3369730a3dd391bd01d78f513082d53ebbdab883d3dababdf7a79ee"
+  },
+  "candidate/PetSpriteArt.swift": {
+    "bytes": 7193,
+    "sha256": "8e261922387831d7d69271844c667805318cb503e290956817be2b926e8ff439"
+  },
+  "candidate/PixelCanvas.swift": {
+    "bytes": 5709,
+    "sha256": "18a4b0e256961668a619acb3195d4af01493eb6d0c527967f6be683536c69721"
+  },
+  "controller.sh": {
+    "bytes": 8132,
+    "sha256": "12a3f8c8bc58d1aa56c70d6e2bf92bb19f9baddc9c19ac5a06ce16bdb8edb2e0"
+  },
+  "exact-base/PetSpriteArt.swift": {
+    "bytes": 5047,
+    "sha256": "c4ca90ef73d0669de29ba67425020a3cdbef8f92ac5f99c2306f7470f466e593"
+  },
+  "exact-base/PixelCanvas.swift": {
+    "bytes": 3878,
+    "sha256": "0028584de948cbfd1451dedc17d3f8b605a3857a2eb6800d1a770f7c8161bc45"
+  },
+  "exact-head/DesktopApp.swift": {
+    "bytes": 16979,
+    "sha256": "6b83da04cddbb546d4ff2d16467993eb9f53500646b7be2756d6c7fee11d36ac"
+  },
+  "exact-head/DesktopStage.swift": {
+    "bytes": 17470,
+    "sha256": "d19fb2817396522867719c6ea5de5902745051b3975bd091519638a3cf93be50"
+  },
+  "exact-head/DuetScene.swift": {
+    "bytes": 22835,
+    "sha256": "20a410f4bdb7b33339e6f5cf098fa5f381c4ae35e7a88d74447085ba0a3aaeff"
+  },
+  "exact-head/ImageCacheProbe.swift": {
+    "bytes": 5366,
+    "sha256": "08530aa27d386d006a3d6efc9047fa688d2512ad7a5e14517d030ce3f9b6aaff"
+  },
+  "exact-head/PetOutfit.swift": {
+    "bytes": 9470,
+    "sha256": "4b2951a6628d2a4f10e21a957a9eacff61a320a274d1dc23ced6b410c83f9ced"
+  },
+  "exact-head/PetSpriteArt.swift": {
+    "bytes": 6491,
+    "sha256": "24ffdbec8d8b44bcec47e41257d166a3c09ff1c153728549466851341f7cd356"
+  },
+  "exact-head/PetSpritePixels.swift": {
+    "bytes": 14758,
+    "sha256": "954d08832c26f030a67869b76415c324141801d83ac4f10cc0fdfa63eb45f869"
+  },
+  "exact-head/PixelCanvas.swift": {
+    "bytes": 5757,
+    "sha256": "ffc94be4be2f0e811b5832d503a412a1ac3d5f8a61e74f28a528bd9bfec0d369"
+  },
+  "exact-head/ci.yml": {
+    "bytes": 2251,
+    "sha256": "91d7c24e2588f608f7da97b3c9cdf5214e276024c03e02679196c76fd97ba8fa"
+  },
+  "exact-overlay/AppLoadProbe.swift": {
+    "bytes": 3995,
+    "sha256": "112b8566c552c5f9c58d5e92f4c708f530f94e6b143d3579435567ce112f680f"
+  },
+  "exact-overlay/compare.py": {
+    "bytes": 1754,
+    "sha256": "c3f21b268202e5899a7bc167c72b04e1d38a37b6cf8284660798c09d99d77ac3"
+  },
+  "native-prep/AppLoadProbe-attribution.swift": {
+    "bytes": 7011,
+    "sha256": "f41d2aaf026520a2cde158a84e6a40b1b3247af63709e1a81703b511fe12df8d"
+  },
+  "native-prep/AppLoadProbe-guarded.swift": {
+    "bytes": 5375,
+    "sha256": "ef84157ad14c72cef7290ea45819b75f6bc90eaf1c5b7742761a9a8f51bdd3fa"
+  },
+  "native-prep/base/PetSpriteArt.swift": {
+    "bytes": 5273,
+    "sha256": "7883cf62802c1896d9908030b49524399a9a18be4803824ed48a4268d48c81c8"
+  },
+  "native-prep/base/PixelCanvas.swift": {
+    "bytes": 4375,
+    "sha256": "67bd134329092d3bb859773fa77e8ca463a090bfcdab9b98aafb81d04729ac2f"
+  },
+  "native-prep/candidate/PetSpriteArt.swift": {
+    "bytes": 7592,
+    "sha256": "33e292816b43f4763a9c578201c96172a2421aefaa86faa55cdb71cfb5575007"
+  },
+  "native-prep/candidate/PixelCanvas.swift": {
+    "bytes": 6466,
+    "sha256": "ff2dfaf4758b561330944a63d7618607f68ca651feb30ef4ef65aaf7563facd0"
+  },
+  "native-prep/head/PetSpriteArt.swift": {
+    "bytes": 6890,
+    "sha256": "39f1ffb53e5fa1c792ee9aa86e4654cdebca6fe2464e884475c4123cc7e9140e"
+  },
+  "native-prep/head/PixelCanvas.swift": {
+    "bytes": 6514,
+    "sha256": "8fe47e355e7f3f39d9a7c237952ac61f1ed354dc0d3207a5add6e6506b53e5aa"
+  },
+  "report.py": {
+    "bytes": 20049,
+    "sha256": "70bd028d6f972f709d9037f4768ddfca82bb8850bf91e852b5e40ec8c4b23745"
+  },
+  "thresholds.json": {
+    "bytes": 1330,
+    "sha256": "bb14125b8a492bc1ffe38eacfd8f7f87de115e21acf8a6c4fffd0a068ab5453c"
+  },
+  "verify-overlay.py": {
+    "bytes": 1505,
+    "sha256": "a07208d59518ef3046b01aba36c143f2a4fee1c581272c9fb9530001f0705717"
+  },
+  "verify-source-tree.py": {
+    "bytes": 1353,
+    "sha256": "d1aa3590312530a79fbc44f833bf327ecc14de01bdda25d1cd328296f8e38736"
+  },
+  "verify-sources.py": {
+    "bytes": 1547,
+    "sha256": "a5cd52611b9aa5f05450eea44f3123e6f3bb306ba5eba8e5d6a8dcfef3b8a482"
+  }
+}

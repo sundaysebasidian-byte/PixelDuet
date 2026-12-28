@@ -1,0 +1,17 @@
+{
+  "scope": "Hosted macOS-15 process CPU and phys_footprint only. No WindowServer. Same complete 24s quiet + 24s active path, primary PixelCanvas and same exact ICC.",
+  "frozen_before_native": true,
+  "same_head_AA_trials": 4,
+  "AA_pair_max_symmetric_active_cpu_noise_percent": 20.0,
+  "candidate_active_reduction_vs_PR13_min_percent_and_noise": 10.0,
+  "minimum_improved_head_candidate_pairs": 3,
+  "max_any_head_candidate_pair_active_slowdown_percent": 10.0,
+  "max_candidate_memory_median_or_peak_increase_percent_vs_base_and_head": 1.0,
+  "candidate_active_and_quiet_cpu_median_vs_base_max_increase_percent": 0.0,
+  "candidate_quiet_cpu_median_vs_head_max_increase_percent": 10.0,
+  "original_comparator_frame_tolerance_min": 4,
+  "original_comparator_frame_tolerance_fraction": 0.10,
+  "user_whole_application_cpu_reduction_percent": 20.0,
+  "user_whole_application_median_footprint_reduction_percent": 20.0,
+  "user_scope": "Whole uninstrumented two-phase process sample per fresh run: 100*(quiet.cpuSeconds+active.cpuSeconds)/(quiet.elapsed+active.elapsed), median of all 48 real footprint samples per run, then median across four runs. Report per-mode separately; original active/quiet correctness gates remain mandatory. Both whole process goals >=20% vs trunk needed to claim requested improvement. No auto-merge."
+}
