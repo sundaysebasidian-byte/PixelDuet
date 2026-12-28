@@ -1,0 +1,47 @@
+name: PixelDuet native solver and true lifecycle attribution (diagnostic only)
+on:
+  push:
+    branches: ['qa/pixelduet-solver-attribution-1228-recovery1']
+permissions:
+  contents: read
+concurrency:
+  group: pixelduet-solver-attribution-1228-single
+  cancel-in-progress: false
+jobs:
+  native-diagnostic:
+    if: ${{ github.repository == 'sundaysebasidian-byte/PixelDuet' && github.event_name == 'push' && github.ref == 'refs/heads/qa/pixelduet-solver-attribution-1228-recovery1' && github.event.before == '46b0dd7e597a9da640fedfe6a253074e420aefbe' && github.event.after == github.sha && github.run_attempt == 1 && toJSON(github.event.created) == 'false' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify immutable source and diagnostic overlay
+        timeout-minutes: 3
+        env:
+          EXPECTED_MANIFEST: ce47a67646d7f3a8ab97b3bb59918719678fa472f388b6b3110c9e38f8372466
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ARCH:-}" = ARM64
+          test "$(uname -m)" = arm64
+          root=Tests/PerformanceQA/solver-attribution-1228
+          test "$(shasum -a 256 "$root/manifest.json" | cut -d ' ' -f1)" = "$EXPECTED_MANIFEST"
+          bash "$root/run-diagnostic.sh" prepare
+      - name: Separate native manual control, real lifecycle A/B/A, and callback attribution (never scores performance)
+        timeout-minutes: 15
+        run: bash Tests/PerformanceQA/solver-attribution-1228/run-diagnostic.sh diagnose
+      - name: Verify complete diagnostic raw, ICC, solver partitions and lifecycle
+        timeout-minutes: 2
+        run: bash Tests/PerformanceQA/solver-attribution-1228/run-diagnostic.sh report
+      - name: Preserve exact diagnostic raw and source receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixelDuet-native-solver-attribution-1228-custody
+          path: ${{ runner.temp }}/pixel-solver-diagnostic-custody/
+          if-no-files-found: warn
+          retention-days: 7

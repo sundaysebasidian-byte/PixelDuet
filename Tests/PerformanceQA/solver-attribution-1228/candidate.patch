@@ -1,0 +1,78 @@
+--- a/Sources/PixelDuet/Runtime/DuetScene.swift
++++ b/Sources/PixelDuet/Runtime/DuetScene.swift
+@@ -369,22 +369,25 @@
+             guard let body = actors[i].physicsBody else { continue }
+             let airborne = actors[i].position.y > restY + 1.25
+             if !reduced && airborne { body.velocity = DuetPhysics.airDrag(body.velocity, dt: dt) }
+-            fallSpeed[i] = body.velocity.dy
++            // Read the native body after any air-drag write. No mutation occurs
++            // before this snapshot's final use in the chosen branch.
++            let velocity = body.velocity
++            fallSpeed[i] = velocity.dy
+             if let target = goals[i] {
+                 let delta = target - actors[i].position.x
+-                if abs(delta) <= 0.35 && abs(body.velocity.dx) <= 4 {
++                if abs(delta) <= 0.35 && abs(velocity.dx) <= 4 {
+                     goals[i] = nil
+-                    body.velocity = CGVector(dx:0,dy:body.velocity.dy)
++                    body.velocity = CGVector(dx:0,dy:velocity.dy)
+                     refreshPacing()
+                     continue
+                 }
+-                body.velocity = CGVector(dx:DuetPacing.horizontal(body.velocity.dx,distance:delta,dt:dt),dy:body.velocity.dy)
+-            } else if freePet != i && !beats.isEmpty && body.velocity.dx != 0 {
++                body.velocity = CGVector(dx:DuetPacing.horizontal(velocity.dx,distance:delta,dt:dt),dy:velocity.dy)
++            } else if freePet != i && !beats.isEmpty && velocity.dx != 0 {
+                 // A running score owns horizontal placement.
+-                body.velocity = CGVector(dx:0,dy:body.velocity.dy)
+-            } else if !airborne && body.velocity.dx != 0 {
++                body.velocity = CGVector(dx:0,dy:velocity.dy)
++            } else if !airborne && velocity.dx != 0 {
+                 // Otherwise a pet bumped by a throw slides and stops by friction.
+-                body.velocity = CGVector(dx:DuetPhysics.slide(body.velocity.dx,dt:dt),dy:body.velocity.dy)
++                body.velocity = CGVector(dx:DuetPhysics.slide(velocity.dx,dt:dt),dy:velocity.dy)
+             }
+         }
+         if beats.isEmpty { settle += wall }
+@@ -396,26 +399,32 @@
+         if restPending { finishRestAfterFrame(); return }
+         var onFloor = true
+         for i in 0..<2 {
+-            let n = actors[i], p = bounded(n.position)
++            let n = actors[i], position = n.position
++            let p = bounded(position)
+             let thrown = freePet == i && dragged == nil && !reduced
+             let wasFalling = fallSpeed[i] < -1
+-            if p != n.position {
++            if p != position {
+                 if let b = n.physicsBody {
+                     var v = b.velocity
+-                    if p.x != n.position.x {
+-                        v.dx = thrown ? DuetPhysics.rebound(v.dx,intoPositive:p.x < n.position.x,restitution:DuetPhysics.wallRestitution) : 0
++                    if p.x != position.x {
++                        v.dx = thrown ? DuetPhysics.rebound(v.dx,intoPositive:p.x < position.x,restitution:DuetPhysics.wallRestitution) : 0
+                     }
+-                    if p.y < n.position.y {
++                    if p.y < position.y {
+                         v.dy = thrown ? DuetPhysics.rebound(v.dy,intoPositive:true,restitution:DuetPhysics.ceilingRestitution) : 0
+-                    } else if p.y > n.position.y { v.dy = 0 }
++                    } else if p.y > position.y { v.dy = 0 }
+                     b.velocity = v
+                 }
+                 n.position = p
+             }
+             // A hard landing bounces; SpriteKit's contact already stopped the fall.
+-            if thrown, fallSpeed[i] < -1, p.y <= restY + 1.25, let b = n.physicsBody, b.velocity.dy > fallSpeed[i] * 0.5 {
+-                b.velocity = CGVector(dx:b.velocity.dx,dy:DuetPhysics.landing(fallSpeed[i]))
+-                fallSpeed[i] = 0
++            if thrown, fallSpeed[i] < -1, p.y <= restY + 1.25, let b = n.physicsBody {
++                // Re-read after the possible clamp above; the setter's native
++                // result, not a cached pre-clamp value, determines the bounce.
++                let velocity = b.velocity
++                if velocity.dy > fallSpeed[i] * 0.5 {
++                    b.velocity = CGVector(dx:velocity.dx,dy:DuetPhysics.landing(fallSpeed[i]))
++                    fallSpeed[i] = 0
++                }
+             }
+             positionDrawing(i, at: CGPoint(x: p.x.rounded() - p.x, y: p.y.rounded() - p.y))
+             if p.y > restY + 1.25 { onFloor = false }

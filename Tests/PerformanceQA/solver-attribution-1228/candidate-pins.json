@@ -1,0 +1,9 @@
+{
+  "new": "1dd3accd7063a68cf1150e1170e9ebff037b25ec18af1828e5531d8c6e64ad84",
+  "new_git": "f88c98c65de7a991fdd914b42ac215a5efc87022",
+  "old": "20a410f4bdb7b33339e6f5cf098fa5f381c4ae35e7a88d74447085ba0a3aaeff",
+  "old_git": "fd41e878a0de896fdcb781a2222579aafb14d59c",
+  "patch": "fb524f51b797aac2ec3c99c9948ad2f173c5f83658e9a2ba97d1f590a90db6ba",
+  "path": "Sources/PixelDuet/Runtime/DuetScene.swift",
+  "scope": "one file, native timing/physics unvalidated"
+}
