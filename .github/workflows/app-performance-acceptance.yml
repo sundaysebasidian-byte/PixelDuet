@@ -1,0 +1,51 @@
+name: PixelDuet screen profile cache native A/B
+on: create
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: ${{ github.repository == 'sundaysebasidian-byte/PixelDuet' && github.event_name == 'create' && github.event.ref_type == 'branch' && github.event.ref == 'qa/native-app-load-color-relabel-1228-macos15' && github.ref == 'refs/heads/qa/native-app-load-color-relabel-1228-macos15' && github.run_attempt == 1 }}
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify immutable inputs and build both probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          OLD=7dd710b6a9f49dc1c242ba08450a4ef81103c83d
+          NEW=46b0dd7e597a9da640fedfe6a253074e420aefbe
+          test "$(git rev-parse HEAD^)" = "$NEW"
+          git fetch --no-tags --depth=1 origin "$OLD" "$NEW"
+          git worktree add --detach "$RUNNER_TEMP/pixel-old" "$OLD"
+          git worktree add --detach "$RUNNER_TEMP/pixel-new" "$NEW"
+          mkdir -p "$RUNNER_TEMP/pixel-ab"
+          for side in old new; do
+            src="$RUNNER_TEMP/pixel-$side"
+            (cd "$src"; git rev-parse HEAD; swiftc -O -j 2 -target "$(uname -m)-apple-macosx14.0" -parse-as-library $(find Sources/PixelDuet -name '*.swift' ! -name main.swift | sort) "$GITHUB_WORKSPACE/Tests/PerformanceQA/AppLoadProbe.swift" -o "$RUNNER_TEMP/pixel-ab/$side")
+          done
+          { uname -a; sw_vers; swiftc --version; echo "$OLD $NEW"; shasum -a 256 Tests/PerformanceQA/AppLoadProbe.swift Tests/PerformanceQA/compare.py; } > "$RUNNER_TEMP/pixel-ab/identity.txt"
+      - name: Paired native A/B, four fresh processes per revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/pixel-ab"; i=0
+          for side in old new new old new old old new; do
+            i=$((i+1)); name=$(printf '%02d-%s' "$i" "$side")
+            "$result/$side" > "$result/$name.json" 2> "$result/$name.stderr"
+            sleep 1
+          done
+          python3 Tests/PerformanceQA/compare.py "$result"
+      - name: Preserve paired raw measurements, no binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixelDuet-native-load-paired-receipts
+          path: |
+            ${{ runner.temp }}/pixel-ab/*.json
+            ${{ runner.temp }}/pixel-ab/*.stderr
+            ${{ runner.temp }}/pixel-ab/identity.txt
+          if-no-files-found: warn
