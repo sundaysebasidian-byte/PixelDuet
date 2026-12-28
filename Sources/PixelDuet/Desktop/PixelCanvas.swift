@@ -3,6 +3,46 @@ import AppKit
 import SpriteKit
 import QuartzCore
 import Metal
+import CoreFoundation
+
+/// Bounded color-profile relabel cache; ownership is the main actor/surface.
+@MainActor struct PixelColorRelabelCache {
+    private struct Entry {
+        let original: CGImage
+        let output: CGImage
+    }
+    private var entries: [Entry?] = .init(repeating: nil, count: 4)
+    private var profile: CGColorSpace?
+    mutating func reset() {
+        for i in entries.indices { entries[i] = nil }
+        profile = nil
+    }
+    mutating func image(_ original: CGImage, destination: CGColorSpace?) -> CGImage {
+        let sameProfile: Bool
+        switch (profile, destination) {
+        case (nil, nil): sameProfile = true
+        case let (a?, b?): sameProfile = CFEqual(a, b)
+        default: sameProfile = false
+        }
+        if !sameProfile {
+            reset()
+            profile = destination
+        }
+        guard let destination else { return original }
+        for i in entries.indices {
+            if let hit = entries[i], hit.original === original {
+                for j in i..<(entries.count - 1) { entries[j] = entries[j + 1] }
+                entries[entries.count - 1] = hit
+                return hit.output
+            }
+        }
+        // A failed relabel is not cached; preserve the original retry semantics.
+        guard let output = original.copy(colorSpace: destination) else { return original }
+        for j in 0..<(entries.count - 1) { entries[j] = entries[j + 1] }
+        entries[entries.count - 1] = Entry(original: original, output: output)
+        return output
+    }
+}
 
 /// SpriteKit still steps the original scene, contacts and score. Two small layers
 /// show the original pixel data without allocating a Metal drawable per frame.
@@ -10,6 +50,8 @@ import Metal
     private let solver: SKRenderer
     private let sprites = [CALayer(), CALayer()]
     private var originals: [CGImage?] = [nil, nil]
+    private var colorCaches = [PixelColorRelabelCache(), PixelColorRelabelCache()]
+    private var displayed: [CGImage?] = [nil,nil]
     private var ticker: DispatchSourceTimer?
     private var simulatedTime: TimeInterval = 1
     private var previousTick: TimeInterval?
@@ -51,7 +93,11 @@ import Metal
     private func refreshColor(_ pet: Int) {
         guard let image = originals[pet] else { return }
         let destination = window?.screen?.colorSpace?.cgColorSpace
-        sprites[pet].contents = destination.flatMap { image.copy(colorSpace:$0) } ?? image
+        let output = colorCaches[pet].image(image, destination: destination)
+        if displayed[pet] !== output {
+            displayed[pet] = output
+            sprites[pet].contents = output
+        }
     }
     func show(_ image: CGImage, for pet: Int) {
         originals[pet] = image
@@ -59,7 +105,11 @@ import Metal
     }
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        for pet in originals.indices { refreshColor(pet) }
+        for pet in originals.indices {
+            colorCaches[pet].reset()
+            displayed[pet] = nil
+            refreshColor(pet)
+        }
     }
     func place(_ pet: Int, at point: CGPoint) {
         let snapped = CGPoint(x:point.x.rounded(),y:point.y.rounded())

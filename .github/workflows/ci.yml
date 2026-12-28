@@ -38,6 +38,10 @@ jobs:
         run: |
           swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/ImageCacheProbe.swift -o "$RUNNER_TEMP/image-cache"
           "$RUNNER_TEMP/image-cache"
+      - name: Color profile relabel cache probe
+        run: |
+          swiftc -O -parse-as-library Sources/PixelDuet/Desktop/PixelCanvas.swift Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/PixelColorRelabelProbe.swift -o "$RUNNER_TEMP/color-relabel-cache"
+          "$RUNNER_TEMP/color-relabel-cache"
       - name: Desktop window, menu and input probes
         timeout-minutes: 8
         run: sh Tests/DesktopQA/run-mac.sh --duets --resume --input
