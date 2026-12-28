@@ -31,6 +31,33 @@ enum PetSpriteArt {
         }
     }
     private static var cache = [RecentFrames(), RecentFrames()]
+    // PixelCanvas uses CGImage directly, not the SKTexture fallback above.
+    // Keep just one animation cycle per pet; release old-outfit frames together.
+    // A warmed four-phase loop does not decode the immutable atlas again.
+    private struct RecentImages {
+        var entries = [(slot: Int, image: CGImage)?](repeating: nil, count: 4)
+        var outfit: PetOutfit?
+        mutating func image(slot: Int, outfit selected: PetOutfit, make: () -> CGImage) -> CGImage {
+            if outfit != selected {
+                for i in entries.indices { entries[i] = nil }
+                outfit = selected
+            }
+            // Move the hit to most recent instead of FIFO eviction: a new pose
+            // can share one old slot, and it must survive the first new cycle.
+            for i in entries.indices {
+                if let hit = entries[i], hit.slot == slot {
+                    for j in i..<(entries.count - 1) { entries[j] = entries[j + 1] }
+                    entries[entries.count - 1] = hit
+                    return hit.image
+                }
+            }
+            let result = make()
+            for j in 0..<(entries.count - 1) { entries[j] = entries[j + 1] }
+            entries[entries.count - 1] = (slot, result)
+            return result
+        }
+    }
+    private static var recentImages = [RecentImages(), RecentImages()]
 
     static func texture(character: String, pose: String, frame: Int, reducedMotion: Bool = false, outfit: PetOutfit = .original) -> SKTexture {
         texture(pet: character == "cat" ? 1 : 0, action: indices[pose] ?? 0,
@@ -41,7 +68,9 @@ enum PetSpriteArt {
         let action = indices[pose] ?? 0
         let phase = reducedMotion ? stillFrames[action] : frame & 3
         let slot = Int(PetSpritePixels.slots[(pet * poseIDs.count + action) * 4 + phase])
-        return image(slot: slot, cat: pet == 1, outfit: outfit)
+        return recentImages[pet].image(slot: slot, outfit: outfit) {
+            image(slot: slot, cat: pet == 1, outfit: outfit)
+        }
     }
 
     /// Swatches and previews: the same pixels, without replacing a cached live texture.
