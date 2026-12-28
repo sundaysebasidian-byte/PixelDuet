@@ -1,0 +1,114 @@
+{
+  "LifecycleProbe.swift": {
+    "bytes": 10711,
+    "sha256": "c35bc008b4de384d4679b1c1d5a1b05de5d1ee5d4e05be76c586fa1d7db0c2ec"
+  },
+  "PixelSolverTrace.swift": {
+    "bytes": 4852,
+    "sha256": "c0e72352db12f9f31076fe62394774450be513118e522bece7ded7a862d057e4"
+  },
+  "candidate-pins.json": {
+    "bytes": 463,
+    "sha256": "3d812f1345f3e0a1363a102aee274be6938a28fef1c1ba25218ac192d1452af6"
+  },
+  "candidate-tree.txt": {
+    "bytes": 41,
+    "sha256": "3db981b29123e5042dcda4da104ad6c5450e7e57185d8497abf2796ea8d1caf9"
+  },
+  "candidate.patch": {
+    "bytes": 4595,
+    "sha256": "fb524f51b797aac2ec3c99c9948ad2f173c5f83658e9a2ba97d1f590a90db6ba"
+  },
+  "candidate/DuetScene.swift": {
+    "bytes": 23246,
+    "sha256": "1dd3accd7063a68cf1150e1170e9ebff037b25ec18af1828e5531d8c6e64ad84"
+  },
+  "instrumentation-receipt.json": {
+    "bytes": 815,
+    "sha256": "b2a8d8b1b606672b99cd02fcf45a273119c2dd1417924735d2a1c2e04cab187a"
+  },
+  "instrumented/candidate/Sources/PixelDuet/Art/PetSpriteArt.swift": {
+    "bytes": 6710,
+    "sha256": "fd7e8619d24d080d18177e01bdb9231ea7d128957858c27d484052b6ce5192c4"
+  },
+  "instrumented/candidate/Sources/PixelDuet/Desktop/DesktopApp.swift": {
+    "bytes": 17351,
+    "sha256": "e8fa00b0bcf8c097f580b79166b7dfd272d9b9db926374483c560822cbce67fb"
+  },
+  "instrumented/candidate/Sources/PixelDuet/Desktop/DesktopSampling.swift": {
+    "bytes": 3538,
+    "sha256": "24dad89df4c59c490212ea9f4393600a5319dc35dbdbf96c7a108a6d837d07c6"
+  },
+  "instrumented/candidate/Sources/PixelDuet/Desktop/DesktopStage.swift": {
+    "bytes": 17933,
+    "sha256": "eab786628704fc7990f5479f7218af87a74e35f69169e1e2d7bd2887222d80f4"
+  },
+  "instrumented/candidate/Sources/PixelDuet/Desktop/PixelCanvas.swift": {
+    "bytes": 6434,
+    "sha256": "5b2f39300b838eb62caa849a97d23cd854caaf428dc082fcf480f8812c82ebc6"
+  },
+  "instrumented/candidate/Sources/PixelDuet/Runtime/DuetScene.swift": {
+    "bytes": 24376,
+    "sha256": "0e09e2d1b5e895fb307b8b277126fdda7bb42444bf916a71a198beca5341064f"
+  },
+  "instrumented/candidate/Sources/PixelDuet/Telemetry/VitalSampler.swift": {
+    "bytes": 5818,
+    "sha256": "4b7476c36e5625af7ef70fa4c1bd2e2fe6f09a4a6f24c53eb505164f9a9a2f1f"
+  },
+  "instrumented/candidate/Sources/PixelDuet/Updates/PixelDuetUpdater.swift": {
+    "bytes": 18152,
+    "sha256": "4ef6c548f4a8dc1f826fab8c4b6d42a278c7388e5ef111e8b84961f1c2b05b92"
+  },
+  "instrumented/head/Sources/PixelDuet/Art/PetSpriteArt.swift": {
+    "bytes": 6710,
+    "sha256": "fd7e8619d24d080d18177e01bdb9231ea7d128957858c27d484052b6ce5192c4"
+  },
+  "instrumented/head/Sources/PixelDuet/Desktop/DesktopApp.swift": {
+    "bytes": 17351,
+    "sha256": "e8fa00b0bcf8c097f580b79166b7dfd272d9b9db926374483c560822cbce67fb"
+  },
+  "instrumented/head/Sources/PixelDuet/Desktop/DesktopSampling.swift": {
+    "bytes": 3538,
+    "sha256": "24dad89df4c59c490212ea9f4393600a5319dc35dbdbf96c7a108a6d837d07c6"
+  },
+  "instrumented/head/Sources/PixelDuet/Desktop/DesktopStage.swift": {
+    "bytes": 17933,
+    "sha256": "eab786628704fc7990f5479f7218af87a74e35f69169e1e2d7bd2887222d80f4"
+  },
+  "instrumented/head/Sources/PixelDuet/Desktop/PixelCanvas.swift": {
+    "bytes": 6434,
+    "sha256": "5b2f39300b838eb62caa849a97d23cd854caaf428dc082fcf480f8812c82ebc6"
+  },
+  "instrumented/head/Sources/PixelDuet/Runtime/DuetScene.swift": {
+    "bytes": 24655,
+    "sha256": "64a51bd03b6b5ddcb660c0c060c06d970de212634203c74dc21a7aa70a76a6b2"
+  },
+  "instrumented/head/Sources/PixelDuet/Telemetry/VitalSampler.swift": {
+    "bytes": 5818,
+    "sha256": "4b7476c36e5625af7ef70fa4c1bd2e2fe6f09a4a6f24c53eb505164f9a9a2f1f"
+  },
+  "instrumented/head/Sources/PixelDuet/Updates/PixelDuetUpdater.swift": {
+    "bytes": 18152,
+    "sha256": "4ef6c548f4a8dc1f826fab8c4b6d42a278c7388e5ef111e8b84961f1c2b05b92"
+  },
+  "report-diagnostic.py": {
+    "bytes": 7320,
+    "sha256": "5e0dab28ad6bb68b42cbe8c9166e1a8844df1e4fc6eb8e3a8adf05297c192afa"
+  },
+  "run-diagnostic.sh": {
+    "bytes": 5322,
+    "sha256": "6fe0ba4a6b7b509d2fce237fb3be95d6b88b2a331ff7910690c6df0ba311cb03"
+  },
+  "source-pins.json": {
+    "bytes": 1977,
+    "sha256": "f1c189da16042066df8ad7945e8af6f8e92db4614a29a521ba939fbad432a249"
+  },
+  "verify-overlay.py": {
+    "bytes": 1521,
+    "sha256": "de8dc9a284f3397bb2b9d843888f3ec4e7c2db7deb854ef4cff62c9e421315c6"
+  },
+  "verify-trees.py": {
+    "bytes": 1240,
+    "sha256": "a34aada0edec0d9b26daf9de2f408431c7a69ac55ce8cf7f0f492b53245dd6d1"
+  }
+}
