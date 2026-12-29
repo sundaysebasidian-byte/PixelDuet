@@ -69,6 +69,41 @@ func cycle(pet, look, id int, dst []byte) error {
 	return e
 }
 
+// One decoder belongs to the UI thread's current sprite-cycle loader. Resetting
+// reuses the inflater's working storage; the generated atlas and pixel bytes
+// are untouched. Other owners use their own decoder or the original cycle.
+type cycleDecoder struct {
+	source bytes.Reader
+	reader io.ReadCloser
+}
+
+func (d *cycleDecoder) cycle(pet, look, id int, dst []byte) error {
+	i := (pet*len(lib.Looks)+look)*len(lib.Poses) + id
+	return d.inflate(atlas[lib.Offsets[i]:lib.Offsets[i+1]], dst)
+}
+
+func (d *cycleDecoder) inflate(compressed, dst []byte) error {
+	d.source.Reset(compressed)
+	defer d.source.Reset(nil)
+	if d.reader == nil {
+		r, err := zlib.NewReader(&d.source)
+		if err != nil {
+			return err
+		}
+		d.reader = r
+	} else if err := d.reader.(zlib.Resetter).Reset(&d.source, nil); err != nil {
+		// An invalid header is not a live decoder, and the next call starts fresh.
+		d.reader = nil
+		return err
+	}
+	_, err := io.ReadFull(d.reader, dst)
+	_ = d.reader.Close() // Same return-value contract as the original cycle.
+	if err != nil {
+		d.reader = nil
+	}
+	return err
+}
+
 type Pet struct {
 	X, Y, VX, VY, Goal float64
 	Pose, Frame        int

@@ -37,6 +37,7 @@ var ox, oy int32
 var scale = 1.
 var oldRects [2]rect
 var cached [2][4 * H * W]byte
+var liveCycleDecoder cycleDecoder // place() runs on the locked Win32 UI thread.
 var keys = [2]int{-1, -1}
 var shown = [2]int{-1, -1}
 var down = -1
@@ -105,7 +106,7 @@ func place() {
 		}
 		key := pref.Outfits[i]*len(lib.Poses) + p.Pose
 		if keys[i] != key {
-			if err := cycle(i, pref.Outfits[i], p.Pose, cached[i][:]); err != nil {
+			if err := liveCycleDecoder.cycle(i, pref.Outfits[i], p.Pose, cached[i][:]); err != nil {
 				panic(err)
 			}
 			keys[i] = key
