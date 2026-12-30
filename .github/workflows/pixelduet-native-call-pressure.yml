@@ -1,0 +1,53 @@
+name: PixelDuet Windows typed native calls and visible actual process repaint (not release)
+on:
+  push:
+    branches: [qa/pixelduet-windows-native-calls-1231]
+permissions:
+  contents: read
+jobs:
+  windows-native:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact binary Git-object QA bootstrap and AST preflight
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $code=@'
+          import hashlib,os,subprocess
+          from pathlib import Path
+          rows=[['.qa/pixelduet-native-call-pressure/application-pressure.ps1', 'aee845e40b56496adaba6ec743daec1aac18dd3b8e7dc3a85db82d84cb5f33a3', '05577b84d3ad0eef26a0805303f84b99fa2b3742', 9482], ['.qa/pixelduet-native-call-pressure/app_review.py', '54fd939ac57838b1f1813f17f51da2869d3782aa2c53e86c9020fa1e4c782d8d', '27557b710c66c2360bcc8efe48f82d92e67bfc94', 7174], ['.qa/pixelduet-native-call-pressure/contract.json', '8a71d3ca88ba574682887f2b6335bb1aef7f24a75e7d9efba728d86e82a3308d', '65500db1f1d755ba0f43171c284a54c8df10a364', 52953], ['.qa/pixelduet-native-call-pressure/native.cs', 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c', '3af47700318e36ec52678bdbcbe4cf4e1dd8d234', 15909], ['.qa/pixelduet-native-call-pressure/native-redraw.cs', '3b762e69812bd899ca54905747e33bc40439f45916f17e5fff8d40ff2f654e9f', '6bd7df7e5ae836c01ee1d867590a78a6314f0823', 1992], ['.qa/pixelduet-native-call-pressure/owned-memory-accounting.cs', '419f2f6f8ec6a2eccaff80841cc4746622997a0429288d838719f267639c43f7', '5ff3ecded27e04876510805950b051ce6df73239', 9115], ['.qa/pixelduet-native-call-pressure/oracle.py', 'cba8e532629db2654e6d64f209b75bdefa984c002c3239d0758b1485f34934f1', '0e34c782e21a130d6a775c1571fd72241d4be6a5', 4755], ['.qa/pixelduet-native-call-pressure/prepare.py', '59b2d817a3d35a436e204ca4a7d38bde753e7293ec83240519bb315611274c7c', '6fbbb9b3b2bc9be37adaedb881828b12ec644efc', 3804], ['.qa/pixelduet-native-call-pressure/render_probe_windows_test.go', '7ac751eca86c2d3f4cba05ae6fdfb3e11878b880f326a7ad7914f4ef5d97a68d', '3c996073b60282f7521c77adc779c3f37f08aae3', 6652], ['.qa/pixelduet-native-call-pressure/render_review.py', 'f80702e98e7a1e25ab9b12c501fc7c17d2f6fa07789073c9f732b1132abb3205', 'dcfc94275aacbec115efc987563449fe01931c8e', 4916], ['.qa/pixelduet-native-call-pressure/run.ps1', 'e01a3390eb36c9dcc98da6b0cfbf32072ef19630330719dd0426fecc633d53ec', '069b98c06b4f0f559dfb725cb1030562f80fb053', 11550]]
+          repo=Path(os.environ['GITHUB_WORKSPACE'])
+          dest=Path(os.environ['RUNNER_TEMP'])/'pixelduet-native-call-qa-raw'
+          dest.mkdir(exist_ok=False)
+          for path,sha,oid,size in rows:
+           data=subprocess.check_output(['git','-C',str(repo),'cat-file','blob',os.environ['GITHUB_SHA']+':'+path])
+           assert len(data)==size and hashlib.sha256(data).hexdigest()==sha and hashlib.sha1(b'blob '+str(size).encode()+bytes([0])+data).hexdigest()==oid,path
+           with (dest/Path(path).name).open('xb') as f:f.write(data)
+          assert len(list(dest.iterdir()))==len(rows)
+          print('Exact binary QA:',len(rows),'leaves')
+          '@
+          $code | python -B -
+          if($LASTEXITCODE-ne0){throw 'Exact binary QA projection'}
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-native-call-qa-raw'
+          foreach($n in 'run.ps1','application-pressure.ps1'){
+           $t=$null;$e=$null;$null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $qa $n),[ref]$t,[ref]$e)
+           if($e.Count-ne0){$e|Format-List;throw 'PowerShell AST'}
+          }
+      - name: Stable exact builds, exhaustive old-new native pixels and paired actual process repaint
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-native-call-qa-raw'
+          & (Join-Path $qa 'run.ps1') -Repo $env:GITHUB_WORKSPACE -QA $qa
+      - name: Upload all actual original receipts and visuals on completion or hold
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-windows-native-call-pressure-actual
+          if-no-files-found: error
+          path: ${{ runner.temp }}/pixelduet-native-call-pressure-evidence

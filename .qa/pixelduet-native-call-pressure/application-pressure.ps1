@@ -1,0 +1,99 @@
+# Matched fixed-count native actual-process WM_PAINT workload.
+param([string]$Binding,[string]$QA,[string]$Evidence)
+$ErrorActionPreference='Stop'
+function Need([bool]$v,[string]$m){if(!$v){throw $m}}
+function Hash([string]$x){(Get-FileHash -LiteralPath $x).Hash.ToLowerInvariant()}
+function Save($x,[string]$p){Need (!(Test-Path -LiteralPath $p)) 'Immutable evidence';$x|ConvertTo-Json -Depth 12|Set-Content -LiteralPath $p -Encoding UTF8}
+function Journal($x,[string]$p){[IO.File]::AppendAllText($p,($x|ConvertTo-Json -Depth 9 -Compress)+[char]10,(New-Object Text.UTF8Encoding($false)))}
+function WaitAt($clock,[int]$due){while($clock.Elapsed.TotalMilliseconds-lt$due){Start-Sleep -Milliseconds ([Math]::Max(1,[int][Math]::Floor($due-$clock.Elapsed.TotalMilliseconds)))}}
+Need ($PSVersionTable.PSEdition-ceq'Desktop'-and$env:GITHUB_ACTIONS-ceq'true'-and$env:GITHUB_REPOSITORY-ceq'sundaysebasidian-byte/PixelDuet'-and$env:GITHUB_REF-ceq'refs/heads/qa/pixelduet-windows-native-calls-1231'-and$env:GITHUB_RUN_ATTEMPT-ceq'1') 'Dedicated fresh hosted QA'
+$c=Get-Content -LiteralPath $Binding -Raw|ConvertFrom-Json
+Need ($c.base-ceq'56a00f14f3eef255ed494bf1897eaf748dac0faf'-and$c.baselineSHA256-ceq'd173de1fdde6a6c56e4e50e0adce43646e6fed24482ba8029c8a6edcbf23007c'-and$c.baselineBytes-eq7402496-and$c.productionApproval-eq$false) 'Exact released baseline'
+$rt=(Resolve-Path -LiteralPath $env:RUNNER_TEMP).Path.TrimEnd('\')+'\';$Evidence=[IO.Path]::GetFullPath($Evidence)
+Need ($Evidence.StartsWith($rt,[StringComparison]::OrdinalIgnoreCase)-and!(Test-Path -LiteralPath $Evidence)) 'Fresh isolated output'
+New-Item -ItemType Directory -Path $Evidence|Out-Null
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition ((Get-Content -LiteralPath (Join-Path $QA 'native.cs') -Raw -Encoding UTF8)+[char]10+(Get-Content -LiteralPath (Join-Path $QA 'native-redraw.cs') -Raw -Encoding UTF8))
+Add-Type -TypeDefinition (Get-Content -LiteralPath (Join-Path $QA 'owned-memory-accounting.cs') -Raw -Encoding UTF8)
+$zero=[IntPtr]::Zero;$prefix='PixelDuet.Win32.Desktop'
+function Win([string]$name){[DuetPerfNative]::FindWindow($prefix,$name)}
+function NoApp {Need ((Win 'PixelDuet.Controller')-eq$zero-and@(Get-Process -Name PixelDuet -ErrorAction SilentlyContinue).Count-eq0-and[DuetPerfNative]::DefaultInputDesktop()) 'Fresh owned desktop'}
+function Snapshot($p,$h,[uint64]$birth){
+ Need (!$p.HasExited-and$p.Handle-eq$h) 'Held process'
+ $o=[OwnedMemoryAccounting]::Snapshot($h,[uint32]$p.Id,$birth)
+ $resources=[NativeRedraw]::Resources($h)
+ return @{PID=$o.PID;CreatedFileTime=$birth.ToString();CPU100ns=[long]$o.CPU100ns;ProcessCycles=[uint64]$o.ProcessCycles;WS=[long]$o.WorkingSetBytes;Private=[long]$o.PrivateCommitBytes;GDI=[uint32]$resources[0];UserObjects=[uint32]$resources[1]}
+}
+function Geometry($p,$ctl,$pets){
+ Need (!$p.HasExited-and[DuetPerfNative]::Owner($ctl)-eq$p.Id-and[DuetPerfNative]::Children($p.Id)-eq0) 'Actual controller and no child'
+ foreach($h in $pets){
+  $r=[DuetPerfNative]::Bounds($h);$cl=[DuetPerfNative]::ClientBounds($h)
+  Need ([DuetPerfNative]::Owner($h)-eq$p.Id-and[DuetPerfNative]::IsWindowVisible($h)-and($r.Rt-$r.L)-eq64-and($r.B-$r.T)-eq56-and($cl.Rt-$cl.L)-eq64-and($cl.B-$cl.T)-eq56-and[DuetPerfNative]::GetDpiForWindow($h)-eq96) 'Actual geometry'
+ }
+}
+function Capture($p,$ctl,$pets,$dir,[string]$label){
+ Geometry $p $ctl $pets
+ $rows=@();for($i=0;$i-lt2;$i++){$name="$label-$i.png";$f=Join-Path $dir $name;[DuetPerfNative]::Photo($pets[$i],$f);$rows+=@{Pet=$i;Name=$name;SHA256=(Hash $f)}}
+ Geometry $p $ctl $pets;return ,$rows
+}
+function Run([int]$index,[string]$label){
+ NoApp
+ $exe=if($label-ceq'A'){$c.baseline}else{$c.candidate};$sha=if($label-ceq'A'){$c.baselineSHA256}else{$c.candidateSHA256};$size=if($label-ceq'A'){$c.baselineBytes}else{$c.candidateBytes}
+ Need ((Hash $exe)-ceq$sha-and(Get-Item -LiteralPath $exe).Length-eq$size) 'Exact actual executable'
+ $dir=Join-Path $Evidence "run-$index-$label";$profile=Join-Path $dir 'profile';$prefs=Join-Path $profile 'PixelDuet';New-Item -ItemType Directory -Path $prefs -Force|Out-Null
+ [IO.File]::WriteAllText((Join-Path $prefs 'preferences.json'),'{"Behavior":1,"Outfits":[0,0],"Reduce":false,"Automatic":false}',(New-Object Text.UTF8Encoding($false)))
+ $p=$null;$h=$zero;$birth=[uint64]0;$ctl=$zero;$problem=$null;$forced=$false;$exit=$null
+ try{
+  $motion=[DuetPerfNative]::MotionPolicy();$power=[DuetPerfNative]::PowerPolicy()
+  $cfg=New-Object Diagnostics.ProcessStartInfo;$cfg.FileName=$exe;$cfg.UseShellExecute=$false;$cfg.EnvironmentVariables['LOCALAPPDATA']=$profile
+  $p=[Diagnostics.Process]::Start($cfg);$h=$p.Handle;$birth=[uint64]$p.StartTime.ToUniversalTime().ToFileTimeUtc()
+  $owner=[OwnedExecutableIdentity]::Read($h,[uint32]$p.Id,$birth,$exe,$c.materialRoot,$sha,$size)
+  Save $owner (Join-Path $dir 'owner-image.json')
+  Need ($owner.Passed-and$owner.Stage-ceq'complete') 'Exact held actual image'
+  $clock=[Diagnostics.Stopwatch]::StartNew();$pets=$null
+  while($clock.Elapsed.TotalSeconds-lt12){
+   Need (!$p.HasExited) 'Actual early process exit'
+   $ctl=Win 'PixelDuet.Controller';$o=Win ('Pixel Duet '+[char]0x00B7+' Orange');$cat=Win ('Pixel Duet '+[char]0x00B7+' Cat')
+   if($ctl-ne$zero-and$o-ne$zero-and$cat-ne$zero-and[DuetPerfNative]::Owner($ctl)-eq$p.Id-and[DuetPerfNative]::Owner($o)-eq$p.Id-and[DuetPerfNative]::Owner($cat)-eq$p.Id-and[DuetPerfNative]::IsWindowVisible($o)-and[DuetPerfNative]::IsWindowVisible($cat)){$pets=@($o,$cat);break};Start-Sleep -Milliseconds 80
+  }
+  Need ($null-ne$pets) 'Actual desktop start'
+  $startupMS=$clock.Elapsed.TotalMilliseconds;Geometry $p $ctl $pets
+  Need ([DuetPerfNative]::KeysClear()-and[DuetPerfNative]::MoveOutside($pets[0],$pets[1],[DuetPerfNative]::Card($p.Id))) 'Neutral input and pointer'
+  Start-Sleep -Milliseconds 5000
+  $idleBegin=Capture $p $ctl $pets $dir 'idle-start'
+  $idle=[Diagnostics.Stopwatch]::StartNew();$idleSamples=@()
+  foreach($due in 0,5000,10000,15000){WaitAt $idle $due;$idleSamples+=@{due=$due;at=$idle.Elapsed.TotalMilliseconds;Counters=(Snapshot $p $h $birth)}}
+  $idleEnd=Capture $p $ctl $pets $dir 'idle-end'
+  Save @{samples=$idleSamples;start=$idleBegin;end=$idleEnd;policy=$motion;power=$power} (Join-Path $dir 'idle-phase.json')
+  $card=[DuetPerfNative]::Card($p.Id);Need ($card-eq$zero-or![DuetPerfNative]::IsWindowVisible($card)) 'No vitals overlay'
+  $ambientStart=[DuetPerfNative]::Ambient()
+  $before=Snapshot $p $h $birth;$pressure=[Diagnostics.Stopwatch]::StartNew();$batches=@();$journal=Join-Path $dir 'pressure-journal.jsonl'
+  for($i=0;$i-lt40;$i++){
+   $start=$pressure.Elapsed.TotalMilliseconds;Journal @{status='begin';index=$i;BeginMS=$start} $journal;$b=[NativeRedraw]::Paint($pets[0],$pets[1],$p.Id,2000)
+   $row=@{index=$i;Count=$b.Count;Pending=$b.PendingRegions;ActualBatchMS=$b.WallMS;BeginMS=$start;EndMS=$pressure.Elapsed.TotalMilliseconds;Counters=(Snapshot $p $h $birth)};Journal @{status='end';row=$row} $journal;$batches+=$row
+   Need ($b.Count-eq2000-and$b.PendingRegions-eq0) 'Actual native repaint or validation incomplete'
+  }
+  $pressureElapsedMS=$pressure.Elapsed.TotalMilliseconds;$after=$batches[-1].Counters;$ambientEnd=[DuetPerfNative]::Ambient()
+  $pressureEnd=Capture $p $ctl $pets $dir 'pressure-end'
+  Need (($motion-join',')-ceq([DuetPerfNative]::MotionPolicy()-join',')-and($power-join',')-ceq([DuetPerfNative]::PowerPolicy()-join',')-and[DuetPerfNative]::KeysClear()) 'No ambient policy or input changes'
+  Save @{label=$label;index=$index;PID=$p.Id;birth=$birth.ToString();ownerSHA256=(Hash (Join-Path $dir 'owner-image.json'));startupMS=$startupMS;motion=$motion;power=$power;idleSamples=$idleSamples;idleStart=$idleBegin;idleEnd=$idleEnd;pressureStart=$before;pressureEnd=$after;pressureMS=$pressureElapsedMS;pressurePictures=$pressureEnd;ambientStart=$ambientStart;ambientEnd=$ambientEnd;batchRows=$batches;journalSHA256=(Hash $journal);count=80000;scope='Actual visible owned process forced WM_PAINT density; not ordinary desktop-average or user motion'} (Join-Path $dir 'actual.json')
+ }catch{$problem=$_.Exception.Message;throw}
+ finally{
+  if($p-and!$p.HasExited){
+   if($ctl-ne$zero-and[DuetPerfNative]::Owner($ctl)-eq$p.Id){$null=[DuetPerfNative]::Send($ctl,0x10,0)}
+   if(!$p.WaitForExit(5000)){
+    Need ($p.Handle-eq$h-and[uint64]$p.StartTime.ToUniversalTime().ToFileTimeUtc()-eq$birth) 'Refuse unowned cleanup';$p.Kill();$forced=$true;$null=$p.WaitForExit(5000)
+   }
+  }
+  if($p-and$p.HasExited){$exit=$p.ExitCode}
+  $remaining=@(Get-Process -Name PixelDuet -ErrorAction SilentlyContinue).Count
+  Save @{index=$index;label=$label;PID=if($p){$p.Id}else{0};exit=$exit;forced=$forced;problem=$problem;remaining=$remaining;completed=(!$problem-and!$forced-and$exit-eq0-and$remaining-eq0)} (Join-Path $dir 'terminal.json')
+  if(!$problem){Need (!$forced-and$exit-eq0-and$remaining-eq0) 'Actual owner did not close normally'}
+ }
+}
+$orig=[DuetPerfNative]::Cursor();$dpi=[DuetPerfNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
+try{
+ $seq=@('A','A','A','B','B','A')
+ for($i=0;$i-lt6;$i++){Run $i $seq[$i]}
+ Save @{status='ACTUAL_FIXED_NATIVE_APP_REPAINT_COHORT_COMPLETE';sequence=$seq;countEach=80000;bindingSHA256=(Hash $Binding);retainedHOLDWholeDesktopAverage=$true;productionApproval=$false} (Join-Path $Evidence 'terminal.json')
+}finally{[DuetPerfNative]::SetCursorPos($orig.X,$orig.Y)|Out-Null;if($dpi-ne$zero){[DuetPerfNative]::SetThreadDpiAwarenessContext($dpi)|Out-Null}}
