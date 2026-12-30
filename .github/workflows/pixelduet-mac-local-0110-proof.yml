@@ -1,0 +1,74 @@
+name: PixelDuet exact enrolled Mac 0.1.10 package proof (not publish)
+on:
+  push:
+    branches: [qa/pixelduet-mac-0110-local-package-v2]
+permissions:
+  contents: read
+jobs:
+  enrolled-package:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact release source and public trust admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD^)" = 569bb1fd3246e74e0ff68bbede39fe4798d7577c
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 10fa1df45ca43637f06a832a3ac99e73bee16305
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD^ HEAD)" = .github/workflows/pixelduet-mac-local-0110-proof.yml
+          git checkout --detach 569bb1fd3246e74e0ff68bbede39fe4798d7577c
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          mkdir "$RUNNER_TEMP/pixelduet-local-evidence"
+          printf '%s\n' '6pqG2k0pGBsuo23vV0JiSdrYsl1t8GrPNiGoqDPAYU0=' > "$RUNNER_TEMP/pixelduet-enrolled-public.txt"
+          python3 Packaging/Updates/local-key.py "$RUNNER_TEMP/pixelduet-enrolled-public.txt" | base64 -D | shasum -a 256 | grep -F 'fe33c3484f3024b4c435db185977de72dec39d7338c55860e3b88a56ab32b8cd'
+          printf 'source=%s\ntree=%s\ncheckout=%s\nrun=%s\n' "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/pixelduet-local-evidence/source.txt"
+      - name: Build exact enrolled Apple Silicon package (public anchor only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PIXEL_LOCAL_UPDATES=1
+          export PIXEL_LOCAL_UPDATE_PUBLIC_KEY="$RUNNER_TEMP/pixelduet-enrolled-public.txt"
+          bash Packaging/build.sh "$RUNNER_TEMP/pixelduet-local-dist" 2>&1 | tee "$RUNNER_TEMP/pixelduet-local-evidence/build.log"
+          cd "$RUNNER_TEMP/pixelduet-local-dist"
+          shasum -a 256 -c Pixel-Duet-local-macOS.zip.sha256
+      - name: Verify actual signed bundle and updater trust/transport offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          ev="$RUNNER_TEMP/pixelduet-local-evidence"
+          archive="$RUNNER_TEMP/pixelduet-local-dist/Pixel-Duet-local-macOS.zip"
+          mkdir "$RUNNER_TEMP/pixelduet-local-verified"
+          ditto -x -k "$archive" "$RUNNER_TEMP/pixelduet-local-verified"
+          app="$RUNNER_TEMP/pixelduet-local-verified/Pixel Duet.app"
+          codesign --verify --deep --strict -R '=identifier "com.sebasidian.pixelduet"' "$app"
+          codesign -d --verbose=4 "$app" 2>&1 | tee "$ev/codesign.txt"
+          grep -F 'Signature=adhoc' "$ev/codesign.txt"
+          test "$(lipo -archs "$app/Contents/MacOS/PixelDuet")" = arm64
+          python3 - "$app/Contents/Info.plist" "$archive" "$ev/bundle.json" <<'PY'
+          import base64,hashlib,json,plistlib,sys
+          from pathlib import Path
+          p,a,out=map(Path,sys.argv[1:])
+          x=plistlib.loads(p.read_bytes()); assert x['CFBundleShortVersionString']=='0.1.10' and x['CFBundleVersion']=='11'
+          assert x['CFBundleIdentifier']=='com.sebasidian.pixelduet' and x['PixelUpdateLocalChannel'] is True
+          assert x['SUFeedURL']=='https://raw.githubusercontent.com/sundaysebasidian-byte/PixelDuet/trunk/updates/local-appcast.xml'
+          assert hashlib.sha256(base64.b64decode(x['SUPublicEDKey'],validate=True)).hexdigest()=='fe33c3484f3024b4c435db185977de72dec39d7338c55860e3b88a56ab32b8cd'
+          for k,v in {'SUVerifyUpdateBeforeExtraction':True,'SURequireSignedFeed':True,'SUAllowsAutomaticUpdates':False,'SUAutomaticallyUpdate':False,'SUEnableAutomaticChecks':False,'SUEnableSystemProfiling':False,'SUSignedFeedFailureExpirationInterval':0}.items():assert type(x[k])is type(v) and x[k]==v,k
+          out.write_text(json.dumps({'version':'0.1.10','build':'11','bytes':a.stat().st_size,'sha256':hashlib.sha256(a.read_bytes()).hexdigest(),'publicAnchorSHA256':'fe33c3484f3024b4c435db185977de72dec39d7338c55860e3b88a56ab32b8cd','adHoc':True,'arm64':True,'productionPrivateKeyPresent':False,'installed':False},indent=2)+'\n')
+          PY
+          bash Tests/UpdateQA/run.sh "$app/Contents/Frameworks" 2>&1 | tee "$ev/offline-update.log"
+          cp "$app/Contents/Info.plist" "$ev/Info.plist"
+      - name: Upload exact package and proof (no release or feed write)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-local-mac-0110-package
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pixelduet-local-evidence
+            ${{ runner.temp }}/pixelduet-local-dist/Pixel-Duet-local-macOS.zip
+            ${{ runner.temp }}/pixelduet-local-dist/Pixel-Duet-local-macOS.zip.sha256
