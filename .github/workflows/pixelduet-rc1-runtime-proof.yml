@@ -1,0 +1,116 @@
+name: PixelDuet exact same-source RC1 runtime evidence
+on:
+  push:
+    branches: [qa/pixelduet-rc1-runtime-raw-v2-1230]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  owned-windows-runtime-proof:
+    if: github.repository == 'sundaysebasidian-byte/PixelDuet' && github.ref == 'refs/heads/qa/pixelduet-rc1-runtime-raw-v2-1230' && github.run_attempt == 1 && github.event.created == true && github.event.forced == false && github.event.deleted == false
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '18206446490'
+          run-id: '52667338706'
+          repository: sundaysebasidian-byte/PixelDuet
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/rc1-runtime-stable-official
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '18207120946'
+          run-id: '52668702875'
+          repository: sundaysebasidian-byte/PixelDuet
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/rc1-runtime-preview-official
+          merge-multiple: true
+      - name: Exact Git-object QA bytes and already-built official executable admission
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $raw=Join-Path $env:RUNNER_TEMP 'rc1-runtime-qa-raw'
+          $bootstrap=Join-Path $env:RUNNER_TEMP 'rc1-runtime-binary-materialize.py'
+          if((Test-Path -LiteralPath $raw)-or(Test-Path -LiteralPath $bootstrap)){throw 'Fresh owned source root required'}
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop | Where-Object {$_.Source -notmatch '[\\/]WindowsApps[\\/]'} | Select-Object -First 1
+          if(!$py){throw 'Real Python required'}
+          $code=@'
+          from pathlib import Path
+          import hashlib,json,subprocess,sys,os
+          pins = [{'name': 'contract.json', 'bytes': 3732, 'sha256': 'e7d9d533460d50712ee10a086f85302b0e051f692bddac00121b6661d84c1c1d', 'blob': '632ca610f1d48702eda6254ea5ba7f6695cef791'}, {'name': 'expected-inputs.json', 'bytes': 4291, 'sha256': 'eae6d5f15736107b9d4c26cfe8211b2ed435f58dfe0cc0ca0ca2c13279c9af5f', 'blob': '20609a9e0cbb2b51872651d947f8361419d80edf'}, {'name': 'measure.ps1', 'bytes': 21923, 'sha256': '620e3ff24ac4769b6e945670c601847f707ec0cb14123dad05838f70a1e04729', 'blob': '16a8e3918fa286a8aef5185651b5a78c664dad9b'}, {'name': 'native.cs', 'bytes': 8910, 'sha256': 'f44b0eb58f1b5457a8d2a3b9f8609e874337fcaa9cb6cb08d7418f3911a64d12', 'blob': '3c0b6128ff9798cd4b740651af1c64e31c0830e5'}, {'name': 'oracle.py', 'bytes': 4755, 'sha256': '4320f6dfe2af64c0177ec45cc1dcb99a1bb7b86697a4ebaf39b5d7bf27850101', 'blob': '0bfa5952369fa2eb90ec4d1595411cf5406b1358'}, {'name': 'owned-memory-accounting.cs', 'bytes': 8785, 'sha256': 'c26b75115ac14cf14d4496fa979c8973b047d3c1d38e12a50b994f371fb95a68', 'blob': '356fa3e0a46a117d74a06614a5ecd14cbaabac27'}, {'name': 'prepare.py', 'bytes': 7741, 'sha256': '34761b22a8086c1721e031c54ce6edfa25003dbddcf2ae9b76808bf08d9da02e', 'blob': '5e4b71fd88c4394ad5a188afa3c4ebaa879a6b16'}, {'name': 'review.py', 'bytes': 20154, 'sha256': '7e08c74b8be465eb547c44c4b9f3058baaa61364d8a82f7ed739f9dbcc41fbd5', 'blob': '45bfe561755b33ee5533693f73c45de64ab6a7a5'}]
+          repo=Path(sys.argv[1]).resolve();root=Path(sys.argv[2]);root.mkdir(exist_ok=False)
+          dst=root/'.qa/pixelduet-rc1-runtime';dst.mkdir(parents=True)
+          def git(*a):return subprocess.check_output(['git','-C',str(repo),*a])
+          head=git('rev-parse','HEAD').decode('ascii').strip()
+          if os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('GITHUB_SHA')!=head:raise RuntimeError('checkout identity')
+          rows=[]
+          for pin in pins:
+           name=pin['name']
+           if Path(name).name!=name or name in ('.','..'):raise RuntimeError('unsafe pinned leaf')
+           actual=git('rev-parse','HEAD:.qa/pixelduet-rc1-runtime/'+name).decode('ascii').strip()
+           if actual!=pin['blob']:raise RuntimeError('expected Git object mismatch: '+name)
+           b=git('cat-file','blob',actual)
+           if len(b)!=pin['bytes'] or hashlib.sha256(b).hexdigest()!=pin['sha256'] or hashlib.sha1(b'blob '+str(len(b)).encode()+bytes([0])+b).hexdigest()!=pin['blob']:raise RuntimeError('raw Git-object bytes differ: '+name)
+           p=dst/name
+           with p.open('xb') as f:f.write(b)
+           if p.read_bytes()!=b:raise RuntimeError('binary materialization readback')
+           rows.append(pin)
+          with (root/'transport.json').open('x',encoding='utf-8') as f:json.dump({'schema':'pixelduet-exact-cat-file-binary-materialization-v2','checkout':head,'rows':rows,'allRawBytesExact':True,'normalization':False},f,indent=2)
+          print('EXACT_RAW_GIT_OBJECT_MATERIALIZATION '+str(len(rows)))
+          '@
+          [IO.File]::WriteAllText($bootstrap,$code,[Text.UTF8Encoding]::new($false))
+          & $py.Source -B $bootstrap $env:GITHUB_WORKSPACE $raw
+          if($LASTEXITCODE-ne0){throw 'Exact raw Git-object source materialization failed'}
+          $qa=Join-Path $raw '.qa/pixelduet-rc1-runtime'
+          & $py.Source -B (Join-Path $qa 'prepare.py') --checkout $env:GITHUB_WORKSPACE --stable (Join-Path $env:RUNNER_TEMP 'rc1-runtime-stable-official') --preview (Join-Path $env:RUNNER_TEMP 'rc1-runtime-preview-official') --output (Join-Path $env:RUNNER_TEMP 'rc1-runtime-input')
+          if($LASTEXITCODE-ne0){throw 'Exact prior artifact/source projection failed before launch'}
+      - name: Admit actual counter and full-pixel pair then one six-run native matrix
+        shell: pwsh
+        timeout-minutes: 13
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'rc1-runtime-qa-raw/.qa/pixelduet-rc1-runtime'
+          $inputRoot=Join-Path $env:RUNNER_TEMP 'rc1-runtime-input'
+          $binding=Join-Path $inputRoot 'input-binding.json'
+          $legacy=Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe'
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop | Where-Object {$_.Source -notmatch '[\\/]WindowsApps[\\/]'} | Select-Object -First 1
+          if(!$py-or!(Test-Path -LiteralPath $legacy -PathType Leaf)){throw 'Actual native PS5.1/Python unavailable'}
+          & $legacy -NoProfile -NonInteractive -File (Join-Path $qa 'measure.ps1') -Baseline (Join-Path $inputRoot 'stable/PixelDuet.exe') -BaselineSHA256 '39d9df2a6ecd0ce7294e901e0d86764721acfc87a9b6e92b387ae4dffbbc6c5a' -Candidate (Join-Path $inputRoot 'preview/PixelDuet.exe') -Binding $binding -Python $py.Source -Evidence (Join-Path $env:RUNNER_TEMP 'rc1-runtime-evidence') -AuthorizedContractSHA256 'e7d9d533460d50712ee10a086f85302b0e051f692bddac00121b6661d84c1c1d'
+          if($LASTEXITCODE-ne0){throw 'Actual scoped diagnostic/performance gate HOLD; preserve raw'}
+      - name: Retain actual evidence (never preferences or release package)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-rc1-runtime-actual-NOT-RELEASE
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/rc1-runtime-qa-raw/transport.json
+            ${{ runner.temp }}/rc1-runtime-qa-raw/.qa/pixelduet-rc1-runtime/contract.json
+            ${{ runner.temp }}/rc1-runtime-qa-raw/.qa/pixelduet-rc1-runtime/expected-inputs.json
+            ${{ runner.temp }}/rc1-runtime-input/input-binding.json
+            ${{ runner.temp }}/rc1-runtime-input/atlas.bin
+            ${{ runner.temp }}/rc1-runtime-input/catalog.json
+            ${{ runner.temp }}/rc1-runtime-evidence/hosted-start.json
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic-review.json
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix.json
+            ${{ runner.temp }}/rc1-runtime-evidence/qualification.json
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/run*.json
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/counter-brackets.*
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/active/phase.json
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/active/journal.jsonl
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/active/slot-*-frame*.png
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/run*.json
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/counter-brackets.*
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/idle/phase.json
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/idle/journal.jsonl
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/idle/idle-*.png
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/active/phase.json
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/active/journal.jsonl
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/active/slot-*-frame*.png

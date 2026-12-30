@@ -1,0 +1,113 @@
+{
+  "schema": "pixelduet-rc1-same-source-native-runtime-proof-v1",
+  "product": {
+    "commit": "09f3a1718101869be042feee76583b16e842b733",
+    "tree": "e9d96329f027423097f9ded52701fc63a56c1ada",
+    "leaves": 89,
+    "atlas": "8e49dbf60b09a9c7bffb70da7ca86c411a5c06ecd971f492efa958ba954e025d",
+    "catalog": "ee19bc16374f8c3875aa40e2f8abc1fbbbd385f8e1712370453f0de70874a37f"
+  },
+  "baseline": {
+    "go": "go1.27.5",
+    "run": 52667338706,
+    "artifact": 18206446490,
+    "exe": "39d9df2a6ecd0ce7294e901e0d86764721acfc87a9b6e92b387ae4dffbbc6c5a",
+    "bytes": 7397376,
+    "officialOriginalTerminal": "STATIC_ONLY_HOLD stable-verify; independent exact cross-run build/test/PE replay accepted, not official green"
+  },
+  "candidate": {
+    "go": "go1.28rc1",
+    "run": 52668702875,
+    "artifact": 18207120946,
+    "exe": "238fcb042524c7f591c5e790b18f977483d0fdc1c62755c773c80a159c870a55",
+    "bytes": 7509504,
+    "officialOriginalTerminal": "PREVIEW_BUILD_ONLY_COMPLETE"
+  },
+  "scope": "One free public temporary Windows 2022 x64 runner; same source preview runtime experiment only, no user device, install, release, signing, updater, user state or settings changes. Reuse exact official artifacts, no rebuild. No production adoption.",
+  "admission": {
+    "dpi": 96,
+    "client": [
+      64,
+      56
+    ],
+    "desktop": "Default",
+    "freshOwnedProcesses": true,
+    "warmupMs": [
+      5000,
+      5500
+    ],
+    "counterBrackets": 8,
+    "spacingMs": 100,
+    "bracketCPU": "before.NET <= native <= after.NET",
+    "bracketMemory": "closed before/after .NET working set and private bounds, page aligned",
+    "diagnosticSequence": [
+      "A",
+      "B"
+    ],
+    "diagnosticActiveMs": 2500,
+    "diagnosticSlots": 1,
+    "diagnosticAmbient": "record only; no performance decision from short probe",
+    "actualFullPixels": true,
+    "normalCloseZeroOwned": true,
+    "firstFailureStops": true
+  },
+  "matrix": {
+    "sequence": [
+      "A",
+      "A",
+      "A",
+      "B",
+      "B",
+      "A"
+    ],
+    "sampleMs": 250,
+    "idleMs": 20000,
+    "activeMs": 40000,
+    "clickSlots": 16,
+    "clickSpacingMs": 2500,
+    "firstClickMs": 500,
+    "offsetsMs": [
+      0,
+      90,
+      350,
+      570
+    ],
+    "captureEntireSeparationMs": [
+      120,
+      320
+    ],
+    "sampleRoster": "exact",
+    "phaseActualToleranceMs": 250,
+    "maxEventLatenessMs": 200,
+    "maxSampleGapMs": 650,
+    "fullNativeRGBorOpaquePixels": true,
+    "atLeastOneUniquePoseOfTwo": true,
+    "samePolicy": true,
+    "counter": "GetProcessTimes CPU100ns + K32GetProcessMemoryInfo WS/private, held PID/creation, actual .NET sandwich outside timing each run",
+    "ambient": {
+      "maxCPUPercent": 35,
+      "maxPairDiffPoints": 10,
+      "maxMemoryAvailableDiffPoints": 5,
+      "maxMedianOverheadDiffMs": 1,
+      "maxSumOverheadDiffMs": 250
+    }
+  },
+  "gates": {
+    "activeCPUratio": 0.8,
+    "activePrivateRatio": 0.8,
+    "activeWSratio": 0.8,
+    "activeCPUAbsCoreMSPerSecond": 0.01,
+    "activeRAMAbsBytes": 1048576,
+    "aaCPUratioTolerance": 0.15,
+    "aaCPUAbsTolerance": 0.01,
+    "aaRAMratioTolerance": 0.15,
+    "aaRAMAbsToleranceBytes": 2097152,
+    "idleCPUratioTolerance": 0.15,
+    "idleCPUAbsTolerance": 0.01,
+    "idleRAMratioTolerance": 0.15,
+    "idleRAMAbsToleranceBytes": 1048576,
+    "bothPairs": true,
+    "unmet": "HOLD aggregate; preserve actual raw and descriptive independent metrics; no redo or preview shipping"
+  },
+  "aspects": "Fresh new source and material RC1 change, not repeated previous same-Go Matrix. Monotonic warmup and capture interval prevent observed failure. Exact raw Git-object projection, no line-ending bypass. All sixteen original clicks and gate thresholds preserved."
+}
