@@ -24,7 +24,8 @@ type quietEvent struct {
 	Rate uintptr
 	VitalsStamp int64
 	VitalsCPU float64
-	Down, Hot, Pose, Frame, Step, SoloNext int
+	Down, Hot, Pose, Frame, Step, SoloNext, PoseOne, FrameOne, Behavior int
+	Cooldown float64
 	Card, Pinned, Running, Suspended bool
 	Left, Y, VY float64
 }
@@ -51,7 +52,7 @@ func TestQuietNativeProof(t *testing.T) {
 	phase := "setup"
 	var events []quietEvent
 	var watchdogEarlyRearms int
-	summary := map[string]any{"mode": mode, "pid": os.Getpid(), "schema": "pixelduet-actual-win32-quiet-proof-v1"}
+	summary := map[string]any{"mode": mode, "pid": os.Getpid(), "schema": "pixelduet-actual-win32-autoplay-rest-proof-v1"}
 	self,err:=os.Executable()
 	if err!=nil {t.Fatal(err)}
 	selfBytes,err:=os.ReadFile(self)
@@ -98,6 +99,7 @@ func TestQuietNativeProof(t *testing.T) {
 			Rate:rate,VitalsStamp:lastVitals.UnixNano(),VitalsCPU:vit.CPU,Down:down,Hot:hot,
 			Pose:scene.Pets[0].Pose,Frame:scene.Pets[0].Frame,Step:scene.tick,SoloNext:scene.SoloNext[0],Card:cardUp,
 			Pinned:pinned,Running:scene.run,Suspended:suspended,Left:scene.left,Y:scene.Pets[0].Y,VY:scene.Pets[0].VY,
+			PoseOne:scene.Pets[1].Pose,FrameOne:scene.Pets[1].Frame,Behavior:scene.Behavior,Cooldown:scene.cooldown,
 		})
 	}
 	wnd:=syscall.NewCallback(func(h uintptr,m uint32,w,l uintptr) uintptr {
@@ -231,11 +233,9 @@ func TestQuietNativeProof(t *testing.T) {
 	must(qAfter.Sub(qBefore)>12*time.Second && qAfter.Sub(qBefore)<=13*time.Second && vit.CPU>=0,"actual vitals not maintained at old deadline")
 	must(!cardUp && hot<0 && down<0 && !scene.run && scene.Pets[0].Y==0 && scene.Pets[1].Y==0,"actual quiet state changed")
 	must(keys[0]==pref.Outfits[0]*len(lib.Poses)+scene.Pets[0].Pose && shown[0]==scene.Pets[0].Frame,"quiet vitals paint caught up")
-	if mode=="A" {
-		must(qrate==250 && qn>=45 && qn<=65,"old real 250ms periodic callback count")
-	} else {
-		must(qrate>250 && qn>=1 && qn<=4,"candidate actual deadline callback count")
-	}
+	// A and B both contain the previously independently accepted quiet
+	// patch. Its actual behavior is a required no-regression control.
+	must(qrate>250 && qn>=1 && qn<=4,"previous actual quiet deadline callback count")
 
 	// Move only our own windows under the unchanged real pointer. Verify actual
 	// HWND hit admission on an opaque sprite pixel before the native mouse event.
@@ -307,6 +307,85 @@ func TestQuietNativeProof(t *testing.T) {
 	pump(1350*time.Millisecond)
 	must(!suspended && rate>0 && vit.CPU>=0,"owner session resume/vitals lost")
 	summary["suspend"]=map[string]any{"suspendedWakes":phaseCount("suspended"),"resumed":!suspended,"resumeRate":rate}
+
+	// Default Balanced and Playful actual Win32 timer delivery. Both A/B
+	// start with the same ordinary rest() state and original deterministic
+	// sequence. Only the local model policy is controlled; no global change.
+	autoRuns:=make(map[string]any)
+	for _, profile:=range []struct{name string; behavior int; due time.Duration}{
+		{"balanced",0,7*time.Second},
+		{"playful",2,4*time.Second},
+	}{
+		phase="auto-setup"
+		scene=NewScene()
+		scene.Behavior=profile.behavior
+		scene.Reduced=false
+		scene.Saving=false
+		scene.Condition=0
+		scene.rest()
+		due:=float64(profile.due)/float64(time.Millisecond)
+		moveAway()
+		sample()
+		scene.Saving=false // controlled local non-saving motion, not OS change
+		scene.rest()
+		h:=scene.Condition
+		must(!scene.run && scene.cooldown==profile.due.Seconds() && scene.tick==0 && !scene.Reduced && scene.Pets[0].VX==0 && scene.Pets[1].VX==0,"same actual default rest fixture")
+		lastTick=time.Now()
+		tick()
+		phase="auto-"+profile.name
+		origin:=float64(time.Since(start))/float64(time.Millisecond)
+		initialRate:=rate
+		pump(profile.due+800*time.Millisecond)
+		first:=-1.
+		waiting:=0
+		var started quietEvent
+		paintOne:=false
+		for _,r:=range events {
+			if r.Phase!=phase {continue}
+			if r.Message==0x113 && r.Window==ctl && r.WParam==1 {
+				if first<0 && r.Step==0 {waiting++}
+				if first<0 && r.Step>0 {first=r.AtMS-origin;started=r}
+			}
+			if r.Message==0x000f && r.Window==pets[1] && r.Step==1 {paintOne=true}
+		}
+		autoRuns[profile.name]=map[string]any{"dueMS":due,"startMS":origin,"firstStartMS":first,"waitingCallbacks":waiting,"initialRate":initialRate,"step":started.Step,"pose":started.PoseOne,"expectedPose":pose("nod"),"actualPaintOne":paintOne,"sameCondition":scene.Condition==h,"finalStep":scene.tick}
+		must(first>=due-100 && first<=due+650 && started.Step==1 && started.PoseOne==pose("nod") && started.Running && scene.tick==1 && scene.run && scene.Condition==h,"actual autoplay deadline/identity")
+		must(keys[1]==pref.Outfits[1]*len(lib.Poses)+scene.Pets[1].Pose && shown[1]==scene.Pets[1].Frame && paintOne,"actual autoplay frame reached owned window")
+		if mode=="A" {must(initialRate==250 && waiting>=int(due/250)-4,"old normal resting callback count")} else {must(initialRate>250 && waiting>=1 && waiting<=4,"new normal resting callback count")}
+	}
+	summary["autoRest"]=autoRuns
+
+	// An actual click while default autoplay is sleeping must reset/rearm
+	// the original next action immediately, not inherit the dormant time.
+	phase="auto-gesture-setup"
+	scene=NewScene()
+	scene.Behavior=0
+	scene.Reduced=false
+	scene.Saving=false
+	scene.rest()
+	moveAway()
+	sample()
+	scene.Saving=false
+	scene.rest()
+	lastTick=time.Now()
+	tick()
+	gestureRate:=rate
+	pump(1000*time.Millisecond)
+	must(scene.tick==0 && !scene.run,"uninterrupted autoplay started too soon")
+	phase="auto-gesture"
+	gesturePose:=scene.SoloNext[0]
+	send(pets[0],0x201,1,0)
+	must(down==0 && scene.Held==0,"normal resting owner press not applied")
+	immediateDownRate:=rate
+	if mode=="B" {must(immediateDownRate<=100,"new parked default timer did not immediately wake")}
+	pump(300*time.Millisecond)
+	must(down==0 && scene.Held==0 && rate<=100,"normal resting timer did not wake by the existing next callback")
+	send(pets[0],0x202,0,0)
+	must(scene.tick==0 && scene.run && scene.Pets[0].Pose==gesturePose && scene.left>1.25,"dormant time incorrectly advanced new manually requested action")
+	gestureLeft:=scene.left
+	pump(1900*time.Millisecond)
+	must(scene.tick==0 && !scene.run && down<0,"manual action/normal cooldown did not settle")
+	summary["autoGesture"]=map[string]any{"initialRate":gestureRate,"immediateDownRate":immediateDownRate,"expectedPose":gesturePose,"firstLeftSeconds":gestureLeft,"step":scene.tick,"settled":!scene.run}
 
 	// Explicit controlled local model policy, not a change of system motion
 	// settings. An ambient cooldown and physical velocities must stay awake.

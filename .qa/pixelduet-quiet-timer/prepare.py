@@ -23,14 +23,14 @@ def verify_blob(repo,row):
  return data
 def prepare(repo,out,contract,official=True):
  e=json.loads(contract.read_bytes());head=git(repo,'rev-parse','HEAD').decode().strip();parent=git(repo,'rev-parse','HEAD^').decode().strip();tree=git(repo,'rev-parse','HEAD^{tree}').decode().strip()
- need(e['schema']=='pixelduet-stable-quiet-deadline-source-contract-v1' and len(e['base'])==89 and len(e['changes'])==4 and len(e['qaPaths'])==6,'exact source contract')
- need(git(repo,'rev-parse','HEAD^^{tree}').decode().strip()==e['baseTree'],'exact historical tree')
+ need(e['schema']=='pixelduet-stable-autoplay-rest-source-contract-v1' and len(e['base'])==91 and len(e['changes'])==4 and len(e['qaPaths'])==len(e['parentQA'])==6,'exact source contract')
+ need(git(repo,'rev-parse','HEAD^1^{tree}').decode().strip()==e['baseTree'],'exact historical tree')
  if official:
   need(parent==e['baseCommit'] and os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('GITHUB_REF')=='refs/heads/'+e['branch'] and os.environ.get('GITHUB_SHA')==head and os.environ.get('GITHUB_RUN_ATTEMPT')=='1','official source identity')
  old=tree_rows(e['base']);newrows={x['path']:x for x in e['base']};newrows.update({x['path']:x for x in e['changes']});new=tree_rows(newrows.values())
- need(len(old)==89 and len(new)==91 and roster(repo,parent)==old,'exact old full product source')
+ need(len(old)==91 and len(new)==92 and set(old).isdisjoint(e['qaPaths']) and set(tree_rows(e['parentQA']))==set(e['qaPaths']) and roster(repo,parent)==(old|tree_rows(e['parentQA'])),'exact old full product source and prior QA');[verify_blob(repo,r) for r in e['parentQA']]
  actual=roster(repo,head)
- need(set(actual)-set(new)==set(e['qaPaths']) and set(new)<=set(actual) and all(actual[k]==v for k,v in new.items()) and len(actual)==97,'exact whole candidate product plus QA source')
+ need(set(actual)-set(new)==set(e['qaPaths']) and set(new)<=set(actual) and all(actual[k]==v for k,v in new.items()) and len(actual)==98,'exact whole candidate product plus QA source')
  out.mkdir(exist_ok=False)
  for label,rows in [('A',e['base']),('B',list(newrows.values()))]:
   root=out/label;root.mkdir()
@@ -41,7 +41,7 @@ def prepare(repo,out,contract,official=True):
    need(p.read_bytes()==data,'materialized raw readback')
   actual=[p for p in root.rglob('*') if p.is_file()]
   need(len(actual)==len(rows),'materialization roster')
- receipt={'schema':'pixelduet-quiet-binary-source-proof-v1','official':official,'head':head,'parent':parent,'tree':tree,'baseTree':e['baseTree'],'contractSHA256':digest(contract.read_bytes()),'oldLeaves':89,'candidateLeaves':91,'allRawGitObjectsExact':True,'normalization':False,'run':os.environ.get('GITHUB_RUN_ID') if official else None,'sourceApproval':False}
+ receipt={'schema':'pixelduet-autoplay-rest-binary-source-proof-v1','official':official,'head':head,'parent':parent,'tree':tree,'baseTree':e['baseTree'],'contractSHA256':digest(contract.read_bytes()),'oldLeaves':91,'candidateLeaves':92,'allRawGitObjectsExact':True,'normalization':False,'run':os.environ.get('GITHUB_RUN_ID') if official else None,'sourceApproval':False}
  with (out/'source-proof.json').open('x',encoding='utf-8') as f:json.dump(receipt,f,indent=2)
  print(json.dumps(receipt))
  return receipt

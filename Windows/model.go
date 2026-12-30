@@ -195,11 +195,10 @@ func (s *Scene) nextDuo() {
 	s.start(lib.Scores[s.DuoNext].Beats)
 	s.DuoNext = (s.DuoNext + 11) % len(lib.Scores)
 }
-// quietParkable identifies an exact stationary fixed point of tickTime.
-// The timer may sleep only while no autoplay, beat, held pet or physical
-// contact can change the scene without an external event.
-func (s *Scene) quietParkable() bool {
-	if s.run || s.Held != -1 || (s.Behavior != 1 && !s.Reduced && !s.Saving) {
+// stationaryRest identifies a fixed physical/frame state of tickTime.
+// Autoplay can still change the cooldown, so callers must handle its deadline.
+func (s *Scene) stationaryRest() bool {
+	if s.run || s.Held != -1 {
 		return false
 	}
 	for _, p := range s.Pets {
@@ -209,6 +208,18 @@ func (s *Scene) quietParkable() bool {
 		}
 	}
 	return math.Abs(s.Pets[0].X-s.Pets[1].X) >= 38
+}
+
+// quietParkable retains the existing exact no-autoplay fixed point.
+func (s *Scene) quietParkable() bool {
+	return (s.Behavior == 1 || s.Reduced || s.Saving) && s.stationaryRest()
+}
+
+// A normal resting autoplay scene has exactly one progressing field. The
+// original model owns the final ordinary tick and all animation/physics.
+func (s *Scene) autoplayRestParkable() bool {
+	return (s.Behavior == 0 || s.Behavior == 2) && !s.Reduced && !s.Saving &&
+		s.cooldown > .25 && s.cooldown <= 10 && s.stationaryRest()
 }
 
 func (s *Scene) tickTime(dt float64) {

@@ -1,6 +1,6 @@
 param([Parameter(Mandatory)][string]$Repo,[Parameter(Mandatory)][string]$QA)
 $ErrorActionPreference='Stop'
-if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:GITHUB_REF -cne 'refs/heads/qa/pixelduet-quiet-timer-stable-v3-1230'){throw 'Exact standard hosted QA only'}
+if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:GITHUB_REF -cne 'refs/heads/qa/pixelduet-autoplay-rest-deadline-1231'){throw 'Exact standard hosted QA only'}
 $ev=Join-Path $env:RUNNER_TEMP 'pixelduet-quiet-proof-evidence'
 $work=Join-Path $env:RUNNER_TEMP 'pixelduet-quiet-proof-work'
 $tools=Join-Path $env:RUNNER_TEMP 'pixelduet-quiet-proof-toolchain'
@@ -85,7 +85,7 @@ try{
  $stage='read-only-qualified-native-mechanism'
  & $py.Source -B (Join-Path $QA 'review.py') --root $ev --expected $expected
  Need ($LASTEXITCODE-eq0) 'Actual scoped idle-wake evidence gate HOLD'
- Save @{status='SCOPED_NATIVE_WAKE_PASS_NOT_RELEASE';productionApproval=$false;fullAppPerformanceApproval=$false;priorRC1HoldUnchanged=$true;noInstaller=$true} (Join-Path $ev 'terminal.json')
+ Save @{status='SCOPED_NATIVE_AUTOPLAY_REST_PASS_NOT_RELEASE';productionApproval=$false;fullAppPerformanceApproval=$false;priorRC1HoldUnchanged=$true;noInstaller=$true} (Join-Path $ev 'terminal.json')
 }catch{
  Save @{status='HOLD';stage=$stage;reason=$_.Exception.Message;productionApproval=$false;fullAppPerformanceApproval=$false} (Join-Path $ev 'terminal.json')
  throw

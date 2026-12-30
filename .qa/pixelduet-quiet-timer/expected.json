@@ -1,8 +1,8 @@
 {
-  "schema": "pixelduet-stable-quiet-deadline-source-contract-v1",
-  "baseCommit": "09f3a1718101869be042feee76583b16e842b733",
-  "baseTree": "e9d96329f027423097f9ded52701fc63a56c1ada",
-  "branch": "qa/pixelduet-quiet-timer-stable-v3-1230",
+  "schema": "pixelduet-stable-autoplay-rest-source-contract-v1",
+  "baseCommit": "31cdeb7f9a4c205a3693c40c108df63d6d77e0ae",
+  "baseTree": "106a32f3cbdb9d7bba8981273b47483f3eec7302",
+  "branch": "qa/pixelduet-autoplay-rest-deadline-1231",
   "base": [
     {
       "path": ".github/release-notes/v0.1.8.md",
@@ -628,11 +628,9 @@
     {
       "path": "Windows/model.go",
       "mode": "100644",
-      "git": "1a9c369037f9fea5a196a2f7ad08c8e4469b485a",
-      "bytes": 6936,
-      "sha256": "7da1895c8f36eb2337feab1c7e02e7ae6954eca0b6ffbf7bba3b68a0e6afbb11",
-      "previousActualWorktreeSHA256": "7da1895c8f36eb2337feab1c7e02e7ae6954eca0b6ffbf7bba3b68a0e6afbb11",
-      "previousActualWorktreeBytes": 6936
+      "bytes": 7502,
+      "sha256": "6683ae67c631867fc5f8b38b8a94d611d2b227e5113439fc383d8bc049ef41e1",
+      "git": "f25b96125fe176b80c9b45e1132d085f7af4f0e6"
     },
     {
       "path": "Windows/model_test.go",
@@ -651,6 +649,20 @@
       "sha256": "071c352345a5bec48f4a9ad15f4ba7ab9f077e9468d3e8ab96f6021cae8c18bc",
       "previousActualWorktreeSHA256": "071c352345a5bec48f4a9ad15f4ba7ab9f077e9468d3e8ab96f6021cae8c18bc",
       "previousActualWorktreeBytes": 4110
+    },
+    {
+      "path": "Windows/quiet_timer.go",
+      "mode": "100644",
+      "bytes": 571,
+      "sha256": "ef66e4cefb123ee5b14563ca24108820724466ca15d92824765a3e69b44262ca",
+      "git": "e686c62df996a4acafc33b6ea1671dcf03316d85"
+    },
+    {
+      "path": "Windows/quiet_timer_test.go",
+      "mode": "100644",
+      "bytes": 2587,
+      "sha256": "b7ba02f47dc3c84b20a9c4a8a5af6e07b47942d3acbcfc47104889fdaa7a3b54",
+      "git": "18c9ff308a1de172e2f42ecbe7277e0ee4a921d1"
     },
     {
       "path": "Windows/recover.cmd",
@@ -709,11 +721,9 @@
     {
       "path": "Windows/ui_windows.go",
       "mode": "100644",
-      "git": "2c6485adbd81d90d23a2ca8887197615c364b7a2",
-      "bytes": 15282,
-      "sha256": "41d414f98d39a21bfdcb1f0306568e3e7d3c03e2c6e498cbc06fe680f315f731",
-      "previousActualWorktreeSHA256": "41d414f98d39a21bfdcb1f0306568e3e7d3c03e2c6e498cbc06fe680f315f731",
-      "previousActualWorktreeBytes": 15282
+      "bytes": 16508,
+      "sha256": "d1cc3cbff1b607d46e492d745433eb8f998d2e42de3463583dbed8aa5b8306d8",
+      "git": "ab1558bd7cdca46cbaec5e41dd9d090d76d665a9"
     },
     {
       "path": "Windows/update_windows.go",
@@ -808,32 +818,32 @@
   ],
   "changes": [
     {
+      "path": "Windows/autoplay_rest_test.go",
+      "mode": "100644",
+      "bytes": 3461,
+      "sha256": "9309e6e10e96303a091f9b606df88eca82beda5e84a7d7600d5d9df67994e6cd",
+      "git": "2e1859b2a14c61cc52dc10fe7b7477ae4837191e"
+    },
+    {
       "path": "Windows/model.go",
       "mode": "100644",
-      "bytes": 7502,
-      "sha256": "6683ae67c631867fc5f8b38b8a94d611d2b227e5113439fc383d8bc049ef41e1",
-      "git": "f25b96125fe176b80c9b45e1132d085f7af4f0e6"
+      "bytes": 7917,
+      "sha256": "5b437b29ad212d0ad5c5c45ae678848d513c970410d16fa30c39bc4ce8edff67",
+      "git": "1b4ca0c346fadd830f22acfda32ecc260e3651fe"
     },
     {
       "path": "Windows/quiet_timer.go",
       "mode": "100644",
-      "bytes": 571,
-      "sha256": "ef66e4cefb123ee5b14563ca24108820724466ca15d92824765a3e69b44262ca",
-      "git": "e686c62df996a4acafc33b6ea1671dcf03316d85"
-    },
-    {
-      "path": "Windows/quiet_timer_test.go",
-      "mode": "100644",
-      "bytes": 2587,
-      "sha256": "b7ba02f47dc3c84b20a9c4a8a5af6e07b47942d3acbcfc47104889fdaa7a3b54",
-      "git": "18c9ff308a1de172e2f42ecbe7277e0ee4a921d1"
+      "bytes": 1543,
+      "sha256": "393d4a65af36c8caccc1f4093b9b4c514906d801a6dee5b1de0f097d2bb9a28b",
+      "git": "0877cc6847a953ba2efb6ebc164a35ba7fca9999"
     },
     {
       "path": "Windows/ui_windows.go",
       "mode": "100644",
-      "bytes": 16508,
-      "sha256": "d1cc3cbff1b607d46e492d745433eb8f998d2e42de3463583dbed8aa5b8306d8",
-      "git": "ab1558bd7cdca46cbaec5e41dd9d090d76d665a9"
+      "bytes": 17696,
+      "sha256": "1d7e2c6b0d43e9475446c0ebf275e1799e6d9c2de8ab5d3db32b9f10a2eff14a",
+      "git": "888cdbe7f094a31b4ca5a19381bd7d7845bbf02d"
     }
   ],
   "qaPaths": [
@@ -853,31 +863,49 @@
     "atlas.bin": "8e49dbf60b09a9c7bffb70da7ca86c411a5c06ecd971f492efa958ba954e025d",
     "catalog.json": "ee19bc16374f8c3875aa40e2f8abc1fbbbd385f8e1712370453f0de70874a37f"
   },
-  "prereg": {
-    "quietWindowMS": 15000,
-    "quietWallMS": [
-      15000,
-      16500
-    ],
-    "baselineCallbacks": [
-      45,
-      65
-    ],
-    "candidateCallbacks": [
-      1,
-      4
-    ],
-    "relativeMax": 0.1,
-    "vitalsDeltaMS": [
-      12000,
-      13000
-    ],
-    "hoverOpenMS": [
-      325,
-      900
-    ],
-    "policy": "explicit manual quiet with actual reduced motion forced only by task-owned app flag; actual local controlled autoplay/airborne states separately",
-    "primary": "real Win32 WM_TIMER id1 callback count in owned fixture; no CPU, resident memory, normal motion or production adoption claim",
-    "fullMatrix20PercentGateUnchanged": true
-  }
+  "prereg": "Stable previously accepted quiet patch retained, distinct Balanced/Playful stationary cooldown actual callback wake reduction; prospective no release and no full CPU/WS approval.",
+  "parentQA": [
+    {
+      "path": ".github/workflows/pixelduet-quiet-native-proof.yml",
+      "mode": "100644",
+      "git": "d5d7c65dac3533e8ffb477bf6b59742cfef39bc8",
+      "bytes": 4417,
+      "sha256": "0dff9c0325584fd71c7e1f5527886390219a01e84b34259fb691d7ca6ecd4104"
+    },
+    {
+      "path": ".qa/pixelduet-quiet-timer/expected.json",
+      "mode": "100644",
+      "git": "39e0ceab2d2e9112aa069607c108b63b2ce3962f",
+      "bytes": 37765,
+      "sha256": "f744d9b799fbf039d2119ab5e5305c9adc34799361bdea477c09cf98ebce097d"
+    },
+    {
+      "path": ".qa/pixelduet-quiet-timer/prepare.py",
+      "mode": "100644",
+      "git": "b5ff4f9ff64ed585736eae15418a4e37c7aa3169",
+      "bytes": 3459,
+      "sha256": "ebfe4c62620e5b77e29035a169dfbf4f16444b78c54a7ce3c5f3ec4e5be35c9e"
+    },
+    {
+      "path": ".qa/pixelduet-quiet-timer/quiet_native_windows_test.go",
+      "mode": "100644",
+      "git": "63333b78880187f252de59b43b89d82de6a36336",
+      "bytes": 14588,
+      "sha256": "f79cafae96c0ff1f3015cc20eabf5d8a06fba9dc350e22c1e9efd20d8dc5f13c"
+    },
+    {
+      "path": ".qa/pixelduet-quiet-timer/review.py",
+      "mode": "100644",
+      "git": "bcd6ae398093bdcdcf12cb404bbbc99d04108460",
+      "bytes": 7811,
+      "sha256": "95438accf571fec9bdc338366a0c3da4099c437343171c59425e856882101770"
+    },
+    {
+      "path": ".qa/pixelduet-quiet-timer/run.ps1",
+      "mode": "100644",
+      "git": "7f5b6db4bae5ca5b64d2e41aacbfcf8f02dd5c8d",
+      "bytes": 6636,
+      "sha256": "f44c6d233ad085953692fb7839d77dffda6909d3976394473264bbad5cb4ee83"
+    }
+  ]
 }

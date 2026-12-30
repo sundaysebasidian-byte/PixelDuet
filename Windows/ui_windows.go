@@ -51,6 +51,9 @@ var hoverSince, leaveAt, lastVitals time.Time
 var suspended bool
 var rate uintptr
 var quietParked bool
+var autoRestMS uintptr
+var autoRestCooldown float64
+var menuOpen bool
 
 func loadPrefs() {
 	data, _ := os.ReadFile(prefsPath())
@@ -183,9 +186,24 @@ func systemMotion() {
 	sysReduce = anim == 0
 	scene.Reduced = manualReduce || sysReduce
 }
-func canParkQuiet() bool {
+func canParkRest() bool {
 	return !suspended && !hidden && !pinned && !cardUp && down < 0 &&
-		hot < 0 && !drag && scene.quietParkable()
+		hot < 0 && !drag
+}
+
+func canParkQuiet() bool { return canParkRest() && scene.quietParkable() }
+
+// Account for one armed, physically stationary rest interval before a
+// display/motion policy change; never apply its elapsed time to a new beat.
+func settleAutoplayRest(now time.Time) bool {
+	if autoRestMS == 0 {
+		return false
+	}
+	scene.finishAutoplayRest(now.Sub(lastTick).Seconds(), autoRestMS, autoRestCooldown)
+	autoRestMS = 0
+	autoRestCooldown = 0
+	lastTick = now
+	return true
 }
 
 // External input/display events that end the stationary epoch must not wait
@@ -199,12 +217,14 @@ func wakeQuietTimer() {
 func tick() {
 	now := time.Now()
 	dt := now.Sub(lastTick).Seconds()
-	if quietParked && !canParkQuiet() {
+	if settleAutoplayRest(now) || (quietParked && !canParkQuiet()) {
 		dt = 0
 	}
 	lastTick = now
 	if suspended || (hidden && !pinned) {
 		quietParked = false
+		autoRestMS = 0
+		autoRestCooldown = 0
 		if rate != 0 {
 			call(u, "KillTimer", ctl, 1)
 			rate = 0
@@ -269,9 +289,16 @@ func tick() {
 		hz = quietPollMS
 	}
 	park := false
-	if hz == quietPollMS && !sampled && canParkQuiet() {
-		hz = quietVitalsMS(time.Now(), lastVitals, vit.CPU)
-		park = hz > quietPollMS
+	autoPark := false
+	if hz == quietPollMS && !sampled && canParkRest() {
+		if scene.quietParkable() {
+			hz = quietVitalsMS(time.Now(), lastVitals, vit.CPU)
+			park = hz > quietPollMS
+		} else if !menuOpen && scene.autoplayRestParkable() {
+			hz = min(quietVitalsMS(time.Now(), lastVitals, vit.CPU), autoplayRestMS(scene.cooldown))
+			park = hz > quietPollMS
+			autoPark = park
+		}
 	}
 	if rate != hz {
 		if quietParked || park {
@@ -290,6 +317,10 @@ func tick() {
 		rate = hz
 	}
 	quietParked = park
+	if autoPark {
+		autoRestMS = hz
+		autoRestCooldown = scene.cooldown
+	}
 }
 func dragMove(i int, p point) {
 	if down != i {
@@ -352,6 +383,10 @@ func track(h uintptr) {
 	call(u, "TrackMouseEvent", ptr(&a))
 }
 func recoverInput() {
+	// Resume/lock rebase the simulation clock as before; do not accumulate
+	// elapsed time while Windows was suspended.
+	autoRestMS = 0
+	autoRestCooldown = 0
 	if down >= 0 {
 		endDrag(down, false)
 	}
@@ -382,6 +417,11 @@ func removeTray() {
 	call(shell, "Shell_NotifyIconW", 2, ptr(&n))
 }
 func askMenu(i int) {
+	wasMenuOpen := menuOpen
+	menuOpen = true
+	if autoRestMS != 0 {
+		tick()
+	}
 	if down >= 0 {
 		endDrag(down, false)
 	}
@@ -485,6 +525,7 @@ func askMenu(i int) {
 		pref.Outfits[(id-1500)/100] = (id - 1500) % 100
 	}
 	save()
+	menuOpen = wasMenuOpen
 	tick()
 }
 func proc(h uintptr, m uint32, w, l uintptr) uintptr {
@@ -606,6 +647,7 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x1a, 0x7e, 0x2e0:
 		if ctl != 0 {
+			settleAutoplayRest(time.Now())
 			systemMotion()
 			if card != 0 {
 				refreshCardMaterial()
