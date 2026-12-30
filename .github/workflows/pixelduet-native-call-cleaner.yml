@@ -1,0 +1,69 @@
+name: PixelDuet exact prior Windows app pressure and bounded owner cleanup correction
+on:
+  push:
+    branches: [qa/pixelduet-windows-native-calls-cleaner-1231]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows-native:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact binary prior QA bootstrap and AST preflight
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $s=@'
+          import hashlib,os,subprocess
+          from pathlib import Path
+          rows=[['.qa/pixelduet-native-call-cleaner/application-pressure.ps1', '51c39177732c00d01b4c2870dd2db840540fd5e1bd7c4860bb7d7408534d6e31', '21d39c4170467f70933cd240fa5f96357fcbd344', 11395], ['.qa/pixelduet-native-call-cleaner/app_review.py', 'facb586351955342180d63256b0ee571be3b6dd860f127aacf781776c09c034a', 'c8f70d733d82f57c6ec00d20cc5f93a73e2a5f64', 8646], ['.qa/pixelduet-native-call-cleaner/intake.py', '6670ecbb8615564ce1297f19cbb4c0194352522395f048fb77bcdfc65704f1c3', '34a615caee7d8d49579fe2832d491798f16dbaee', 4877], ['.qa/pixelduet-native-call-cleaner/native.cs', 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c', '3af47700318e36ec52678bdbcbe4cf4e1dd8d234', 15909], ['.qa/pixelduet-native-call-cleaner/native-redraw.cs', '3b762e69812bd899ca54905747e33bc40439f45916f17e5fff8d40ff2f654e9f', '6bd7df7e5ae836c01ee1d867590a78a6314f0823', 1992], ['.qa/pixelduet-native-call-cleaner/owned-memory-accounting.cs', '419f2f6f8ec6a2eccaff80841cc4746622997a0429288d838719f267639c43f7', '5ff3ecded27e04876510805950b051ce6df73239', 9115], ['.qa/pixelduet-native-call-cleaner/oracle.py', 'cba8e532629db2654e6d64f209b75bdefa984c002c3239d0758b1485f34934f1', '0e34c782e21a130d6a775c1571fd72241d4be6a5', 4755]]
+          root=Path(os.environ['GITHUB_WORKSPACE'])
+          q=Path(os.environ['RUNNER_TEMP'])/'pixelduet-native-cleaner-raw'
+          q.mkdir(exist_ok=False)
+          for path,sha,oid,n in rows:
+           b=subprocess.check_output(['git','-C',str(root),'cat-file','blob',os.environ['GITHUB_SHA']+':'+path])
+           assert len(b)==n and hashlib.sha256(b).hexdigest()==sha and hashlib.sha1(b'blob '+str(n).encode()+bytes([0])+b).hexdigest()==oid,path
+           with (q/Path(path).name).open('xb') as f:f.write(b)
+          print('Exact raw QA source:',len(rows))
+          '@
+          $s | python -B -
+          if($LASTEXITCODE-ne0){throw 'Exact binary intake'}
+          $q=Join-Path $env:RUNNER_TEMP 'pixelduet-native-cleaner-raw'
+          $t=$null;$e=$null;$null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $q 'application-pressure.ps1'),[ref]$t,[ref]$e)
+          if($e.Count-ne0){$e|Format-List;throw 'PowerShell AST'}
+      - name: Exact prior actual A and B product binaries only (no rebuild)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $q=Join-Path $env:RUNNER_TEMP 'pixelduet-native-cleaner-raw'
+          $w=Join-Path $env:RUNNER_TEMP 'pixelduet-native-cleaner-input'
+          python -B (Join-Path $q 'intake.py') $q $w
+          if($LASTEXITCODE-ne0){throw 'Exact prior actual input'}
+      - name: Fixed 80k actual repaint A/A and AB/BA with bounded exact owner cleanup
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $q=Join-Path $env:RUNNER_TEMP 'pixelduet-native-cleaner-raw'
+          $w=Join-Path $env:RUNNER_TEMP 'pixelduet-native-cleaner-input'
+          $e=Join-Path $env:RUNNER_TEMP 'pixelduet-native-cleaner-evidence'
+          & (Join-Path $q 'application-pressure.ps1') -Binding (Join-Path $w 'binding.json') -QA $q -Evidence $e
+          python -B (Join-Path $q 'app_review.py') $e (Join-Path $w 'binding.json') $w (Join-Path $e 'qualification.json')
+          if($LASTEXITCODE-ne0){throw 'Actual strict app reducer'}
+      - name: Upload only new exact native app raw evidence on terminal or hold
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-windows-native-call-cleaner-actual
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pixelduet-native-cleaner-evidence
+            ${{ runner.temp }}/pixelduet-native-cleaner-input/binding.json
+            ${{ runner.temp }}/pixelduet-native-cleaner-input/input-receipt.json
+            ${{ runner.temp }}/pixelduet-native-cleaner-input/atlas.bin
+            ${{ runner.temp }}/pixelduet-native-cleaner-input/catalog.json
