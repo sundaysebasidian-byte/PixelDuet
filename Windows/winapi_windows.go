@@ -147,11 +147,19 @@ func bounded(v, lo, hi int32) int32 {
 	}
 	return v
 }
-func redraw(h uintptr) { call(u, "InvalidateRect", h, 0, 0) }
+// The frequent window placement and redraw paths take only scalar Win32
+// arguments. Avoid the generic interface and pointer-pinning dispatcher.
+var (
+	invalidateWindowProc = u.NewProc("InvalidateRect")
+	placeWindowProc = u.NewProc("SetWindowPos")
+	showWindowProc = u.NewProc("ShowWindow")
+)
+
+func redraw(h uintptr) { invalidateWindowProc.Call(h, 0, 0) }
 func window(h uintptr, x, y, w, hg int32) {
-	call(u, "SetWindowPos", h, ^uintptr(0), uintptr(x), uintptr(y), uintptr(w), uintptr(hg), 0x10|0x40)
+	placeWindowProc.Call(h, ^uintptr(0), uintptr(x), uintptr(y), uintptr(w), uintptr(hg), 0x10|0x40)
 }
-func hide(h uintptr) { call(u, "ShowWindow", h, 0) }
+func hide(h uintptr) { showWindowProc.Call(h, 0) }
 func popup(title, text string, flags uintptr) int {
 	return int(call(u, "MessageBoxW", 0, txt(text), txt(title), flags))
 }

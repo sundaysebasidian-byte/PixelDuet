@@ -36,6 +36,21 @@ func petIcon() uintptr {
 
 var colors [2]frameColors
 
+// These are synchronous Win32 paint calls with fixed signatures. Retain the
+// original absolute system DLLs and convert each Go pointer directly in the
+// LazyProc.Call expression (the runtime's uintptr-escape call contract).
+var (
+	paintBeginProc      = u.NewProc("BeginPaint")
+	paintEndProc        = u.NewProc("EndPaint")
+	paintClientRectProc = u.NewProc("GetClientRect")
+	paintStretchModeProc = g.NewProc("SetStretchBltMode")
+	paintStretchBitsProc = g.NewProc("StretchDIBits")
+)
+
+// StretchDIBits takes a read-only BITMAPINFO. Every sprite has this same
+// top-down 32-bit source layout; neither window size nor pose changes it.
+var spriteBitmapInfo = bmp{Size: 40, Width: W, Height: -H, Planes: 1, Bits: 32}
+
 func fill(dc uintptr, r rect, rgb uint32) {
 	b := call(g, "CreateSolidBrush", uintptr(rgb))
 	call(u, "FillRect", dc, ptr(&r), b)
@@ -70,21 +85,20 @@ func darkTheme() bool {
 }
 func paintWindow(h uintptr, i int) {
 	var ps paint
-	dc := call(u, "BeginPaint", h, ptr(&ps))
+	dc, _, _ := paintBeginProc.Call(h, uintptr(unsafe.Pointer(&ps)))
 	if dc == 0 {
 		return
 	}
-	defer call(u, "EndPaint", h, ptr(&ps))
+	defer func() { paintEndProc.Call(h, uintptr(unsafe.Pointer(&ps))) }()
 	drawContent(h, dc, i)
 }
 func drawContent(h, dc uintptr, i int) {
 	var r rect
-	call(u, "GetClientRect", h, ptr(&r))
+	paintClientRectProc.Call(h, uintptr(unsafe.Pointer(&r)))
 	if i >= 0 {
 		pixels := colors[i].pixels(cached[i][:], scene.Pets[i].Frame)
-		info := bmp{Size: 40, Width: W, Height: -H, Planes: 1, Bits: 32}
-		call(g, "SetStretchBltMode", dc, 3)
-		call(g, "StretchDIBits", dc, 0, 0, uintptr(r.R), uintptr(r.B), 0, 0, W, H, ptr(&pixels[0]), ptr(&info), 0, 0xcc0020)
+		paintStretchModeProc.Call(dc, 3)
+		paintStretchBitsProc.Call(dc, 0, 0, uintptr(r.R), uintptr(r.B), 0, 0, W, H, uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&spriteBitmapInfo)), 0, 0xcc0020)
 		return
 	}
 	dark := darkTheme()
