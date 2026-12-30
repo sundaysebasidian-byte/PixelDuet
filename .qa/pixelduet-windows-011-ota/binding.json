@@ -1,0 +1,28 @@
+{
+  "artifactBytes": 17736794,
+  "artifactSHA256": "006375ee42a57435d8591abb4546a32d552440f1ed5e45130c7d6d56e3bb3899",
+  "authorized": true,
+  "branch": "qa/pixelduet-windows-011-ota-1231",
+  "build": 2,
+  "candidateBytes": 7402496,
+  "candidateSHA256": "d173de1fdde6a6c56e4e50e0adce43646e6fed24482ba8029c8a6edcbf23007c",
+  "envelopeSHA256": "16e622df17597d0da06d425891adc98de1e2b6cb9aa943756cf160d14deb287d",
+  "nativeProofArtifact": 18274308540,
+  "nativeProofJob": 163550494710,
+  "nativeProofRun": 52833955152,
+  "previousBytes": 7361856,
+  "previousPublicURL": "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/windows-v0.1.0/PixelDuet.exe",
+  "previousSHA256": "0022a98496c5d2279093292063a5798f3483a99057ad11ec444f6987bd9a6726",
+  "productCommit": "cfd02d37661c086c16d183eb93cb2b30e55e8e97",
+  "productTree": "3d70bcaa9d8dda84f1bbe67aeb16705f12a6281b",
+  "relativeFramesMS": [
+    170,
+    320,
+    470,
+    620,
+    770
+  ],
+  "schema": "pixelduet-windows-signed-ota-admission-v1",
+  "scope": "Actual signed helper local staging (old public executable) + exact previous-byte recovery + genuinely empty profile manual install + 64 actual candidate clicks, no full CPU/WS or release claim.",
+  "version": "0.1.1"
+}
