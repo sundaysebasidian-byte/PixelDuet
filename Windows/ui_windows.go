@@ -50,6 +50,7 @@ var lastTick = time.Now()
 var hoverSince, leaveAt, lastVitals time.Time
 var suspended bool
 var rate uintptr
+var quietParked bool
 
 func loadPrefs() {
 	data, _ := os.ReadFile(prefsPath())
@@ -182,11 +183,28 @@ func systemMotion() {
 	sysReduce = anim == 0
 	scene.Reduced = manualReduce || sysReduce
 }
+func canParkQuiet() bool {
+	return !suspended && !hidden && !pinned && !cardUp && down < 0 &&
+		hot < 0 && !drag && scene.quietParkable()
+}
+
+// External input/display events that end the stationary epoch must not wait
+// for the distant vitals deadline. tick rebases the dormant sim clock.
+func wakeQuietTimer() {
+	if quietParked {
+		tick()
+	}
+}
+
 func tick() {
 	now := time.Now()
 	dt := now.Sub(lastTick).Seconds()
+	if quietParked && !canParkQuiet() {
+		dt = 0
+	}
 	lastTick = now
 	if suspended || (hidden && !pinned) {
+		quietParked = false
 		if rate != 0 {
 			call(u, "KillTimer", ctl, 1)
 			rate = 0
@@ -197,7 +215,10 @@ func tick() {
 		scene.tickTime(dt)
 		place()
 	}
-	if time.Since(lastVitals) > 12*time.Second || (vit.CPU < 0 && time.Since(lastVitals) > time.Second) || (cardUp && time.Since(lastVitals) > 2*time.Second) {
+	// When a vitals sample changes a pose/condition, retain the ordinary
+	// short follow-up so place() cannot leave an old frame on screen.
+	sampled := time.Since(lastVitals) > 12*time.Second || (vit.CPU < 0 && time.Since(lastVitals) > time.Second) || (cardUp && time.Since(lastVitals) > 2*time.Second)
+	if sampled {
 		sample()
 	}
 	// TrackMouseEvent may suppress leave notifications across non-activating layered
@@ -245,12 +266,30 @@ func tick() {
 			hz = 100
 		}
 	} else if !cardUp && hot < 0 {
-		hz = 250
+		hz = quietPollMS
+	}
+	park := false
+	if hz == quietPollMS && !sampled && canParkQuiet() {
+		hz = quietVitalsMS(time.Now(), lastVitals, vit.CPU)
+		park = hz > quietPollMS
 	}
 	if rate != hz {
-		call(u, "SetTimer", ctl, 1, hz, 0)
+		if quietParked || park {
+			// Preserve the known prior timer on a failed rearm, with an
+			// ordinary fallback. External wakes can then safely retry.
+			if call(u, "SetTimer", ctl, 1, hz, 0) == 0 {
+				if hz != quietPollMS && call(u, "SetTimer", ctl, 1, quietPollMS, 0) != 0 {
+					rate = quietPollMS
+					quietParked = false
+				}
+				return
+			}
+		} else {
+			call(u, "SetTimer", ctl, 1, hz, 0)
+		}
 		rate = hz
 	}
+	quietParked = park
 }
 func dragMove(i int, p point) {
 	if down != i {
@@ -484,6 +523,7 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 					leaveAt = time.Time{}
 				}
 				track(h)
+				wakeQuietTimer()
 			}
 		} else if h == card {
 			leaveAt = time.Time{}
@@ -517,6 +557,7 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 			scene.rest()
 			scene.Held = i
 			call(u, "SetCapture", h)
+			wakeQuietTimer()
 		}
 		return 0
 	case 0x202:
@@ -572,6 +613,7 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 			p := point{ox + dim(stageW/2), oy + dim(stageH/2)}
 			setAnchor(ox, oy, p)
 			oldRects = [2]rect{}
+			wakeQuietTimer()
 		}
 		return 0
 	case 0x10:
@@ -641,6 +683,7 @@ func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--show-stats" {
 		pinned = true
 		showCard(0)
+		wakeQuietTimer()
 	}
 	var q msg
 	for {

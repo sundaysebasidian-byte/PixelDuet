@@ -195,6 +195,22 @@ func (s *Scene) nextDuo() {
 	s.start(lib.Scores[s.DuoNext].Beats)
 	s.DuoNext = (s.DuoNext + 11) % len(lib.Scores)
 }
+// quietParkable identifies an exact stationary fixed point of tickTime.
+// The timer may sleep only while no autoplay, beat, held pet or physical
+// contact can change the scene without an external event.
+func (s *Scene) quietParkable() bool {
+	if s.run || s.Held != -1 || (s.Behavior != 1 && !s.Reduced && !s.Saving) {
+		return false
+	}
+	for _, p := range s.Pets {
+		if math.IsNaN(p.X) || p.X < 0 || p.X > stageW-64 ||
+			p.Y != 0 || p.VX != 0 || p.VY != 0 || (s.Reduced && p.Frame != 0) {
+			return false
+		}
+	}
+	return math.Abs(s.Pets[0].X-s.Pets[1].X) >= 38
+}
+
 func (s *Scene) tickTime(dt float64) {
 	dt = clip(dt, 0, .25)
 	if s.Held < 0 && !s.run && s.Behavior != 1 && !s.Reduced && !s.Saving {
