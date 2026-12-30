@@ -1,0 +1,177 @@
+name: PixelDuet integrated exact native proof (not release)
+on:
+  push:
+    branches: [qa/pixelduet-integrated-stable-ab-1231]
+permissions:
+  contents: read
+jobs:
+  paired-windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact binary Git-object QA bootstrap
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $code=@'
+          import hashlib,json,os,subprocess,sys
+          from pathlib import Path
+          rows=[['.qa/pixelduet-integrated-proof/contract.json', 'e0f4987062c2c38ff00138aaf79f62edbbc995017a538c8f5e8baad6d261ca40', 'c48b834b06c23014c984d449e3282194aa079002', 53952], ['.qa/pixelduet-integrated-proof/measure.ps1', 'a2c1b74e2009d131a69bcf1ee36105f53a17330bbf0ee316c8b35d41eb3a0c85', '9e88bcc63c0825c8170c9419a536a7dc3959b240', 23827], ['.qa/pixelduet-integrated-proof/native.cs', 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c', '3af47700318e36ec52678bdbcbe4cf4e1dd8d234', 15909], ['.qa/pixelduet-integrated-proof/oracle.py', '958a3afdcc5e751103ccf523bcc32e0e199c96290b314c8a08c5df03fc69cf77', 'e546f2793d59d1611ce5f60817b57b1c11ca58b3', 4755], ['.qa/pixelduet-integrated-proof/owned-memory-accounting.cs', '419f2f6f8ec6a2eccaff80841cc4746622997a0429288d838719f267639c43f7', '5ff3ecded27e04876510805950b051ce6df73239', 9115], ['.qa/pixelduet-integrated-proof/prepare.py', 'bf00b2c272c726b9aba459b656c8f2f76dd99780ba848003fb9e429d618e8894', '1c51876d7da3cee5bdab9c42201e16ee4a0644dc', 3810], ['.qa/pixelduet-integrated-proof/review.py', 'a3a38a60d1232ed1e99596ff8d8034c8af5482d857b8c5c573822b16bd10fa8a', 'd5bd314d646ad2016463aff41a3fe9958de037dd', 26106], ['.qa/pixelduet-integrated-proof/run.ps1', '068fa734aa04513e47acb5733f60313252ecf14a4d33bef4de0a89caf8a89c1a', '09448ed41cdaf511c70f7e393c8143cdef5a5e25', 8684]]
+          repo=Path(os.environ['GITHUB_WORKSPACE'])
+          dest=Path(os.environ['RUNNER_TEMP'])/'pixelduet-integrated-qa-raw'
+          dest.mkdir(exist_ok=False)
+          for path,sha,oid,size in rows:
+           data=subprocess.check_output(['git','-C',str(repo),'cat-file','blob',os.environ['GITHUB_SHA']+':'+path])
+           assert len(data)==size and hashlib.sha256(data).hexdigest()==sha and hashlib.sha1(b'blob '+str(size).encode()+bytes([0])+data).hexdigest()==oid,path
+           with (dest/Path(path).name).open('xb') as f:f.write(data)
+          assert len(list(dest.iterdir()))==len(rows)
+          print("Exact raw binary QA source:",len(rows),"leaves")
+          '@
+          $code | python -B -
+          if($LASTEXITCODE-ne0){throw 'Exact raw QA projection failed'}
+      - name: Exact stable builds, ordinary tests, desktop and paired process measurements
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-integrated-qa-raw'
+          & (Join-Path $qa 'run.ps1') -Repo $env:GITHUB_WORKSPACE -QA $qa
+      - name: Upload all actual raw evidence even on hold
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: integrated-windows-actual
+          if-no-files-found: error
+          path: ${{ runner.temp }}/pixelduet-integrated-proof-evidence
+  complete-mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact binary Git-object QA bootstrap and candidate source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PYBOOT'
+          import hashlib,json,os,subprocess,sys
+          from pathlib import Path
+          rows=[['.qa/pixelduet-integrated-proof/contract.json', 'e0f4987062c2c38ff00138aaf79f62edbbc995017a538c8f5e8baad6d261ca40', 'c48b834b06c23014c984d449e3282194aa079002', 53952], ['.qa/pixelduet-integrated-proof/measure.ps1', 'a2c1b74e2009d131a69bcf1ee36105f53a17330bbf0ee316c8b35d41eb3a0c85', '9e88bcc63c0825c8170c9419a536a7dc3959b240', 23827], ['.qa/pixelduet-integrated-proof/native.cs', 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c', '3af47700318e36ec52678bdbcbe4cf4e1dd8d234', 15909], ['.qa/pixelduet-integrated-proof/oracle.py', '958a3afdcc5e751103ccf523bcc32e0e199c96290b314c8a08c5df03fc69cf77', 'e546f2793d59d1611ce5f60817b57b1c11ca58b3', 4755], ['.qa/pixelduet-integrated-proof/owned-memory-accounting.cs', '419f2f6f8ec6a2eccaff80841cc4746622997a0429288d838719f267639c43f7', '5ff3ecded27e04876510805950b051ce6df73239', 9115], ['.qa/pixelduet-integrated-proof/prepare.py', 'bf00b2c272c726b9aba459b656c8f2f76dd99780ba848003fb9e429d618e8894', '1c51876d7da3cee5bdab9c42201e16ee4a0644dc', 3810], ['.qa/pixelduet-integrated-proof/review.py', 'a3a38a60d1232ed1e99596ff8d8034c8af5482d857b8c5c573822b16bd10fa8a', 'd5bd314d646ad2016463aff41a3fe9958de037dd', 26106], ['.qa/pixelduet-integrated-proof/run.ps1', '068fa734aa04513e47acb5733f60313252ecf14a4d33bef4de0a89caf8a89c1a', '09448ed41cdaf511c70f7e393c8143cdef5a5e25', 8684]]
+          repo=Path(os.environ['GITHUB_WORKSPACE'])
+          dest=Path(os.environ['RUNNER_TEMP'])/'pixelduet-integrated-qa-raw'
+          dest.mkdir(exist_ok=False)
+          for path,sha,oid,size in rows:
+           data=subprocess.check_output(['git','-C',str(repo),'cat-file','blob',os.environ['GITHUB_SHA']+':'+path])
+           assert len(data)==size and hashlib.sha256(data).hexdigest()==sha and hashlib.sha1(b'blob '+str(size).encode()+bytes([0])+data).hexdigest()==oid,path
+           with (dest/Path(path).name).open('xb') as f:f.write(data)
+          assert len(list(dest.iterdir()))==len(rows)
+          print("Exact raw binary QA source:",len(rows),"leaves")
+          PYBOOT
+          qa="$RUNNER_TEMP/pixelduet-integrated-qa-raw"
+          python3 -B "$qa/prepare.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/pixelduet-mac-source" "$qa/contract.json"
+          mkdir "$RUNNER_TEMP/pixelduet-mac-evidence"
+          cp "$RUNNER_TEMP/pixelduet-mac-source/source-proof.json" "$RUNNER_TEMP/pixelduet-mac-evidence/"
+          cp "$qa/contract.json" "$RUNNER_TEMP/pixelduet-mac-evidence/"
+      - name: Art
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            python3 Tests/Art/verify_art.py
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-00.log"
+      - name: Build
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            swift build
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-01.log"
+      - name: Unit tests
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            swift test
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-02.log"
+      - name: SpriteKit scene probe
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sh Tests/RuntimeQA/run-mac.sh
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-03.log"
+      - name: SpriteKit motion probe
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            swiftc -parse-as-library Sources/PixelDuet/Desktop/PixelCanvas.swift Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/MotionProbe.swift -o "$RUNNER_TEMP/motion"
+            "$RUNNER_TEMP/motion"
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-04.log"
+      - name: Wardrobe probe
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/WardrobeProbe.swift -o "$RUNNER_TEMP/wardrobe"
+            mkdir -p "$RUNNER_TEMP/renders"
+            "$RUNNER_TEMP/wardrobe" "$RUNNER_TEMP/renders/wardrobe.png" "$RUNNER_TEMP/renders/pose-starts.png"
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-05.log"
+      - name: Placement and texture probes
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            swiftc -parse-as-library Sources/PixelDuet/Desktop/DesktopPlacement.swift Tests/DesktopQA/PlacementProbe.swift -o "$RUNNER_TEMP/placement"
+            "$RUNNER_TEMP/placement"
+            swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/TextureProbe.swift -o "$RUNNER_TEMP/texture"
+            for i in 1 2 3; do "$RUNNER_TEMP/texture"; done
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-06.log"
+      - name: Primary image cache probe
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/ImageCacheProbe.swift -o "$RUNNER_TEMP/image-cache"
+            "$RUNNER_TEMP/image-cache"
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-07.log"
+      - name: Color profile relabel cache probe
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            swiftc -O -parse-as-library Sources/PixelDuet/Desktop/PixelCanvas.swift Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/PixelColorRelabelProbe.swift -o "$RUNNER_TEMP/color-relabel-cache"
+            "$RUNNER_TEMP/color-relabel-cache"
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-08.log"
+      - name: Desktop window, menu and input probes
+        timeout-minutes: 8
+        working-directory: ${{ runner.temp }}/pixelduet-mac-source/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sh Tests/DesktopQA/run-mac.sh --duets --resume --input
+          } 2>&1 | tee "$RUNNER_TEMP/pixelduet-mac-evidence/step-09.log"
+      - name: Upload actual Mac regression evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: integrated-mac-actual
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pixelduet-mac-evidence
+            ${{ runner.temp }}/renders
