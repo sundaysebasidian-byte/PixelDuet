@@ -1,0 +1,43 @@
+name: PixelDuet isolated Go RC1 static build proof
+on:
+  push:
+    branches: [qa/pixelduet-go-rc1-build-proof-1229]
+permissions:
+  contents: read
+jobs:
+  windows-build-proof:
+    if: github.repository == 'sundaysebasidian-byte/PixelDuet' && github.ref == 'refs/heads/qa/pixelduet-go-rc1-build-proof-1229' && github.run_attempt == 1 && github.event.created == true && github.event.forced == false && github.event.deleted == false
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Compare two official toolchains on exact same source
+        shell: pwsh
+        timeout-minutes: 18
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE '.qa/pixelduet-rc1-proof/run-build-proof.ps1') -QA $env:GITHUB_WORKSPACE
+      - name: Retain only scoped static proof and exact built binaries, never a release
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-go-rc1-static-proof-NOT-RELEASE
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/scope.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/raw-source-pins.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/terminal.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/static-comparison.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/stable/official-download.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/stable/toolchain.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/stable/build-console.log
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/stable/verified-build.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/stable/dist/Pixel-Duet-Windows-x64.zip
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/preview/official-download.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/preview/toolchain.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/preview/build-console.log
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/preview/verified-build.json
+            ${{ runner.temp }}/pixelduet-rc1-build-proof/preview/dist/Pixel-Duet-Windows-x64.zip
