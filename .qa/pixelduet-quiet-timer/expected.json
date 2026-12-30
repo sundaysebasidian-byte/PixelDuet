@@ -1,0 +1,883 @@
+{
+  "schema": "pixelduet-stable-quiet-deadline-source-contract-v1",
+  "baseCommit": "09f3a1718101869be042feee76583b16e842b733",
+  "baseTree": "e9d96329f027423097f9ded52701fc63a56c1ada",
+  "branch": "qa/pixelduet-quiet-timer-stable-1230",
+  "base": [
+    {
+      "path": ".github/release-notes/v0.1.8.md",
+      "mode": "100644",
+      "git": "cad11d60d108f1fbbd292b36f8772a63bcc13a8b",
+      "bytes": 1381,
+      "sha256": "597c5ddda7415b3d9cddf0e94722e6cf4d20c5970b1dfb31a3f55d9a52774fb9",
+      "previousActualWorktreeSHA256": "5d4ce12d91797490cdc2b8065c5575e59e57c699a3de3383f4648c8a7c61e28d",
+      "previousActualWorktreeBytes": 1394
+    },
+    {
+      "path": ".github/release-notes/v0.1.9.md",
+      "mode": "100644",
+      "git": "93482b675168974985ccc2b733eb1a698b812e39",
+      "bytes": 516,
+      "sha256": "5b2043c4165be9fc8ec4eed1aff8a7dd009e371b4311dafb0c3b842dcda947db",
+      "previousActualWorktreeSHA256": "32da133b1a3f3998db73497ee5df6848d803eccd25e478c38cb76053297af32a",
+      "previousActualWorktreeBytes": 523
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "mode": "100644",
+      "git": "2d5fff0767e8f46d72d75f9d54583ed9e46ea93b",
+      "bytes": 10883,
+      "sha256": "891aad8975e37194c1e5793ad28f8a145ed3323e0cf2420b0b32ec3732e09acc",
+      "previousActualWorktreeSHA256": "ba1b8730ac20bb99534f3f38bf4afd8a7de199dcec79f29a35de168200457c2e",
+      "previousActualWorktreeBytes": 11060
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "mode": "100644",
+      "git": "8ff46e485e735c34d57499b57c7ca855b69f7cb8",
+      "bytes": 974,
+      "sha256": "babe0bc180f640229324755dddb2b3b72b84c8613cbc495782f7bd83bfaa1669",
+      "previousActualWorktreeSHA256": "6ab7dc2969b47f56e424d87b9cc661c1ab81441c9a8825c84b4d124242375eef",
+      "previousActualWorktreeBytes": 1001
+    },
+    {
+      "path": ".gitignore",
+      "mode": "100644",
+      "git": "741ee6e0e98f360174adb084d58778cb306fff65",
+      "bytes": 53,
+      "sha256": "2d906fce0962cbcce55d68f5058f1f9179134edd6ef9564c1cbbaff302c71b11",
+      "previousActualWorktreeSHA256": "e710eaa78ea143fdbbba3fd5a7fe42985a0b8655e79fbb6cc0d9352e735f0422",
+      "previousActualWorktreeBytes": 59
+    },
+    {
+      "path": "LICENSE",
+      "mode": "100644",
+      "git": "20d8e8ef94a153efb12eaae6c31db18d606112e6",
+      "bytes": 1074,
+      "sha256": "ef1945c634edec6f71ad3037425377595988e0cb6889d8f8ac909c515a1f4252",
+      "previousActualWorktreeSHA256": "cf359f55ef6df2ea3abb04672c8d83627957930491754617e6678c01fec08672",
+      "previousActualWorktreeBytes": 1095
+    },
+    {
+      "path": "Package.swift",
+      "mode": "100644",
+      "git": "cdd9cf6158eac4964185a9c4de3b54fe85d2d3f2",
+      "bytes": 1340,
+      "sha256": "552fa19ebfd91334200b8d137e3fd5b5f820506fce4954a4215b907eb967c87e",
+      "previousActualWorktreeSHA256": "05178332c8209e0f440fa315dd58ca2e3b11b711c2fbbbf3e9b6108c7daf4b66",
+      "previousActualWorktreeBytes": 1366
+    },
+    {
+      "path": "Packaging/Info.plist",
+      "mode": "100644",
+      "git": "748352d384c504d85f80bd6136342b8c5ffbd146",
+      "bytes": 739,
+      "sha256": "c8d4f523d3d6ea73451dbcce01738e37ea693bc763a4ff3507ee66b2fbf42a30",
+      "previousActualWorktreeSHA256": "1db921c7d326b22e6c379bdec0c81461334857165c902ccb69b019cd16e855a7",
+      "previousActualWorktreeBytes": 765
+    },
+    {
+      "path": "Packaging/Updates/local-key.py",
+      "mode": "100644",
+      "git": "9d7dfcdc19950390ab0c4c2a27d75a0f760669b8",
+      "bytes": 1378,
+      "sha256": "05af354dc430d91ef839254fc6721bc1bae59eb4d8861e077c2d714d892ade32",
+      "previousActualWorktreeSHA256": "5e39e7a6aad57e8a98d66927806b90ae812f256a89217066d89b5ed78a012821",
+      "previousActualWorktreeBytes": 1410
+    },
+    {
+      "path": "Packaging/Updates/prepare.sh",
+      "mode": "100644",
+      "git": "1eb9071b5b9137bbe03fe38a3201f29fb5d18ed8",
+      "bytes": 4383,
+      "sha256": "834988bdef1272af1d599c111aca04ee39964a9b6d987e778cc8ab7fdcd452d6",
+      "previousActualWorktreeSHA256": "74b950e39b34c70863ef0ebce708500af16cf782796bc53717b6fbd40f96a553",
+      "previousActualWorktreeBytes": 4469
+    },
+    {
+      "path": "Packaging/Updates/stage-appcast.sh",
+      "mode": "100644",
+      "git": "00e3ab908296505d2999dba3a9b17dbda9d5fcd1",
+      "bytes": 5896,
+      "sha256": "7c764d3418f6e903ef1d42f8f76efcb2bbbde6fd93686ac4d9b1ff5b6284612e",
+      "previousActualWorktreeSHA256": "e909d6cd58ee9b1e49fcfb3828744f66a8e0ef87a0c97405e9add3ea51ebbb49",
+      "previousActualWorktreeBytes": 5999
+    },
+    {
+      "path": "Packaging/Updates/stage-local-appcast.sh",
+      "mode": "100644",
+      "git": "08058bbef508e53fbfc7741a012145b3618b4106",
+      "bytes": 6559,
+      "sha256": "eb8f242bec01fb05e841ecf92c2e9933b410bce833bc401a6f98811e4ea5488f",
+      "previousActualWorktreeSHA256": "25637b2b6fa19761f46243961f1a1cf8d360cb54e434b586465652c363a9f0eb",
+      "previousActualWorktreeBytes": 6682
+    },
+    {
+      "path": "Packaging/build.sh",
+      "mode": "100755",
+      "git": "803e015fea9cced1666fd3290edf2a397ae41c5f",
+      "bytes": 3606,
+      "sha256": "e8fa8e55bcb6ea1459d3af7a82c47e67eb8c287ef2396591825c7ab351a207a5",
+      "previousActualWorktreeSHA256": "acdf9252031f6b5737762dcf408462af2ac789518567e3161b40cd4db2017028",
+      "previousActualWorktreeBytes": 3686
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "git": "ddbceec0043d55d2a01b9b152fc89047ed69d924",
+      "bytes": 2247,
+      "sha256": "3f7096e3bd233f107c1b0cba1133d074abb00b01ebd8eb53e7026caebee80dd4",
+      "previousActualWorktreeSHA256": "fbebdf718d4d27ac3766e9beb2f7f5b8aac4f5888e8c30c0c7d6c03597d2f625",
+      "previousActualWorktreeBytes": 2292
+    },
+    {
+      "path": "Sources/PixelDuet/Art/PetOutfit.swift",
+      "mode": "100644",
+      "git": "92c67d3a7dadf05f046719bec93db6830f24f024",
+      "bytes": 9470,
+      "sha256": "4b2951a6628d2a4f10e21a957a9eacff61a320a274d1dc23ced6b410c83f9ced",
+      "previousActualWorktreeSHA256": "6c16977c4f888ba154b061eb4492f25829436f5ef50212723b4ec66a0f64af7d",
+      "previousActualWorktreeBytes": 9619
+    },
+    {
+      "path": "Sources/PixelDuet/Art/PetSpriteArt.swift",
+      "mode": "100644",
+      "git": "e90360fd36cd082eed6664ecb2986283434630bd",
+      "bytes": 5047,
+      "sha256": "c4ca90ef73d0669de29ba67425020a3cdbef8f92ac5f99c2306f7470f466e593",
+      "previousActualWorktreeSHA256": "8e104ef8ebb88f501dc8d6f0061ff50a7a73251afd40a29e2ad9f570ddae379d",
+      "previousActualWorktreeBytes": 5138
+    },
+    {
+      "path": "Sources/PixelDuet/Art/PetSpritePixels.swift",
+      "mode": "100644",
+      "git": "b22b3cfc5fce6a5bf29d89ef90e6f25f5de2f0d6",
+      "bytes": 14758,
+      "sha256": "954d08832c26f030a67869b76415c324141801d83ac4f10cc0fdfa63eb45f869",
+      "previousActualWorktreeSHA256": "284af9c9b69b6da830e225cd35180aeef4d99df3c361223f49afb777ce2c16cd",
+      "previousActualWorktreeBytes": 14849
+    },
+    {
+      "path": "Sources/PixelDuet/Desktop/DesktopApp.swift",
+      "mode": "100644",
+      "git": "ab5fe56cc4306cf675b132b414ee0ac03b6898c6",
+      "bytes": 16979,
+      "sha256": "6b83da04cddbb546d4ff2d16467993eb9f53500646b7be2756d6c7fee11d36ac",
+      "previousActualWorktreeSHA256": "e265de743fc9f161d12d932bfbe7bff0377d4124a40599ab880f5fe2e1906f4d",
+      "previousActualWorktreeBytes": 17324
+    },
+    {
+      "path": "Sources/PixelDuet/Desktop/DesktopPlacement.swift",
+      "mode": "100644",
+      "git": "3a9af0542b70c693678c94941c51f56321aa90b1",
+      "bytes": 2461,
+      "sha256": "c98794bc865c9b74f149e938adc026f267e17a290899dbb9c5c70b5a265c440a",
+      "previousActualWorktreeSHA256": "49278129ea5cee1e8488a238dd9ba826382d6349f5edc1e70c45a9e7dc9fc1f8",
+      "previousActualWorktreeBytes": 2511
+    },
+    {
+      "path": "Sources/PixelDuet/Desktop/DesktopSampling.swift",
+      "mode": "100644",
+      "git": "03ef41ab5c0d6314ad69d7b49d13bc319a94a5fa",
+      "bytes": 3429,
+      "sha256": "be51216edb0a4caa5c6c6f8346ee3b181cc6a53d2275caa47034eef523d82b38",
+      "previousActualWorktreeSHA256": "57e010b13f698bfead0692f870e0afcac68607bafddf90aead447e5cbf2983db",
+      "previousActualWorktreeBytes": 3511
+    },
+    {
+      "path": "Sources/PixelDuet/Desktop/DesktopStage.swift",
+      "mode": "100644",
+      "git": "9be8841e222d6fa73731559d09afda0f0507a578",
+      "bytes": 17470,
+      "sha256": "d19fb2817396522867719c6ea5de5902745051b3975bd091519638a3cf93be50",
+      "previousActualWorktreeSHA256": "6f2e91668bd28b2d249879242d4e1da77584c8c012716d2c3196c1e3ae9cca8c",
+      "previousActualWorktreeBytes": 17867
+    },
+    {
+      "path": "Sources/PixelDuet/Desktop/NativeVitalsCard.swift",
+      "mode": "100644",
+      "git": "c621952b6088f82bde2b5b0969b42be247133981",
+      "bytes": 6958,
+      "sha256": "f819952d02d0c15798639a84bac7cd6aa4ad0156e178d407455b7915ddb84ac6",
+      "previousActualWorktreeSHA256": "3c4ab8a033dbf49ce1afcd2ee18ef100a55f899fb58440c2d951e954cfb6270b",
+      "previousActualWorktreeBytes": 7066
+    },
+    {
+      "path": "Sources/PixelDuet/Desktop/PetWardrobeMenu.swift",
+      "mode": "100644",
+      "git": "3e15aea2e64415829ba94835470130ca843652a6",
+      "bytes": 3272,
+      "sha256": "11508387c2651006cd091c30cb769088a5fe079c4dd3171f276f12c26902d560",
+      "previousActualWorktreeSHA256": "51fbfc3a78f5e242f925835c93ae07a566fa444f11076e67cce260e902acc7ca",
+      "previousActualWorktreeBytes": 3331
+    },
+    {
+      "path": "Sources/PixelDuet/Desktop/PixelCanvas.swift",
+      "mode": "100644",
+      "git": "a2247e47e4250e231b4abf6f3bd3c0fc154452fe",
+      "bytes": 3878,
+      "sha256": "0028584de948cbfd1451dedc17d3f8b605a3857a2eb6800d1a770f7c8161bc45",
+      "previousActualWorktreeSHA256": "357d2b3d975bc5017346e4d9ccec5117b85b92a53bcb6e8cd0c4aedf074b91c7",
+      "previousActualWorktreeBytes": 3965
+    },
+    {
+      "path": "Sources/PixelDuet/Desktop/VitalsPanel.swift",
+      "mode": "100644",
+      "git": "5d21f1cf0400117f34a382063c6bc0bb87ee942f",
+      "bytes": 5187,
+      "sha256": "2b52f23e8cc353f1eb9f1e0caaf96b5c22b5579b1e735142a53b315f45e58613",
+      "previousActualWorktreeSHA256": "1ce9de49641661b3146ffe0f1d18f18a38afe2021becad89a0b94c370327c674",
+      "previousActualWorktreeBytes": 5314
+    },
+    {
+      "path": "Sources/PixelDuet/Runtime/DuetPhysics.swift",
+      "mode": "100644",
+      "git": "55bb0188279c91f4dca23e06c0cfdfddb84cc7ba",
+      "bytes": 4102,
+      "sha256": "246788e4759a6d3517a6ccfc6c8c1afa447d2d2b42b040834b2ced9cddc2085b",
+      "previousActualWorktreeSHA256": "cfe0979b3928a232c14603e2cfb22266cd1526cd527276c5ce6773ab7f341cec",
+      "previousActualWorktreeBytes": 4188
+    },
+    {
+      "path": "Sources/PixelDuet/Runtime/DuetScene.swift",
+      "mode": "100644",
+      "git": "fd41e878a0de896fdcb781a2222579aafb14d59c",
+      "bytes": 22835,
+      "sha256": "20a410f4bdb7b33339e6f5cf098fa5f381c4ae35e7a88d74447085ba0a3aaeff",
+      "previousActualWorktreeSHA256": "34416cef92c7db11ca7d545b6249cba952dad69375b39fe5e261105cd7a90f7e",
+      "previousActualWorktreeBytes": 23303
+    },
+    {
+      "path": "Sources/PixelDuet/Runtime/DuetScore.swift",
+      "mode": "100644",
+      "git": "06d1b7b87fccdd1e6535e9dcf54f0765c25f06ae",
+      "bytes": 14610,
+      "sha256": "684f9ba18bae80b776695a733631438b1d0fd4f37d7725ea684f930da4459c9c",
+      "previousActualWorktreeSHA256": "117e7832be623a17bd68bf4866a0c904d6dbf2c84fc94d99ff14e9b5e8149c36",
+      "previousActualWorktreeBytes": 14814
+    },
+    {
+      "path": "Sources/PixelDuet/Telemetry/VitalSample.swift",
+      "mode": "100644",
+      "git": "6828e03d4f370b0eab2868610ba233241732902f",
+      "bytes": 3295,
+      "sha256": "339916b7fe3919c932f3d4ac5a5ac8d4df849bafe7c00d900e5f715752056293",
+      "previousActualWorktreeSHA256": "6aa744114e56274dc4d793ea10e6c334413fb914f842dc7ac9a09955ccd9fdc5",
+      "previousActualWorktreeBytes": 3372
+    },
+    {
+      "path": "Sources/PixelDuet/Telemetry/VitalSampler.swift",
+      "mode": "100644",
+      "git": "5c49984ec0f39cedce70213b3490ebe8ea5e1d02",
+      "bytes": 5708,
+      "sha256": "8194955c1efd4ee4c2fe202aba99040831e7d1e0901d2657007b23ac8af36429",
+      "previousActualWorktreeSHA256": "7c486ed189fbfa065553b9337b8dba017499dadd0687e8e2e24e7407fe7071b0",
+      "previousActualWorktreeBytes": 5823
+    },
+    {
+      "path": "Sources/PixelDuet/Updates/PixelDuetUpdater.swift",
+      "mode": "100644",
+      "git": "58e29de893f8a8ec89ea7be9f15a750eee7e1bb5",
+      "bytes": 17822,
+      "sha256": "194c414a0f3a5e66c3a18b1f4fd812645e96ba32802092c489c8da5c0842df51",
+      "previousActualWorktreeSHA256": "32f1909313951dc33745efa3cc4fbb0c09592d8ab6437ba95e125157c4d6d285",
+      "previousActualWorktreeBytes": 18209
+    },
+    {
+      "path": "Sources/PixelDuet/Updates/PixelSparkleInstall.swift",
+      "mode": "100644",
+      "git": "64b6491cf2e9e0f6949219c9f5865e08d8c81754",
+      "bytes": 12904,
+      "sha256": "a5fa24b29e18716f7695b980bf6ab2f2a0832bb00d4990aeef247c8a730fc305",
+      "previousActualWorktreeSHA256": "4dc263eab0a2f6ce910f96caf2358f78323c6e12042a4c124a324dbe73f22196",
+      "previousActualWorktreeBytes": 13170
+    },
+    {
+      "path": "Sources/PixelDuet/Updates/PixelUpdateTransfer.swift",
+      "mode": "100644",
+      "git": "24ebffeee786dea6c041f62ffb5686c29af38e8f",
+      "bytes": 6621,
+      "sha256": "150f6a2ac4000509ff33a5be9e7acf41001fd369658a4656c3ef4866499e907c",
+      "previousActualWorktreeSHA256": "ab8d215e03a48968fa92a810145f0842e95933f7ea2d35b547f321633601caae",
+      "previousActualWorktreeBytes": 6783
+    },
+    {
+      "path": "Sources/PixelDuet/Updates/PixelUpdateTrust.swift",
+      "mode": "100644",
+      "git": "27fb3080ee0e4b359eedd6d12fc3d8e8c72cd45d",
+      "bytes": 10573,
+      "sha256": "fe2bd3ff7ea46e2003178289a8fc496680ef7ec65cf16f3a91e0fad2ad057a7f",
+      "previousActualWorktreeSHA256": "b14547e85302284d412d469612daa23656813c50ad8a6f5351b264dcba241722",
+      "previousActualWorktreeBytes": 10778
+    },
+    {
+      "path": "Sources/PixelDuet/main.swift",
+      "mode": "100644",
+      "git": "b3b2affbb7bec76a21258222a501d42d3e42eef4",
+      "bytes": 588,
+      "sha256": "bac868e83203d66b5151822173cd0befa4ca5667248f4d4f9418187fb41f407e",
+      "previousActualWorktreeSHA256": "fcc1b1fb19513c490f68da4415cc1cda5dc820b4c023e8b51281e3398fb9c043",
+      "previousActualWorktreeBytes": 606
+    },
+    {
+      "path": "Tests/Art/MotionProbe.swift",
+      "mode": "100644",
+      "git": "cf09a3d780efc6a4972ac6ef71d71bedf9bf869f",
+      "bytes": 8510,
+      "sha256": "07d7cb21401cd991f1bbbb7ec1946f8ab80647dd0adee5ab11c267fa5795fad1",
+      "previousActualWorktreeSHA256": "fe450cea09034277d44c9a2937047a6209662d5694e177eaad948cf1a6398636",
+      "previousActualWorktreeBytes": 8661
+    },
+    {
+      "path": "Tests/Art/README.md",
+      "mode": "100644",
+      "git": "f590bcbc6607808a8fa519020cc9829948b73e46",
+      "bytes": 4600,
+      "sha256": "a9e0201ff7040343d39d5c35f409562fc3a51ac6ffab747c34d11cd465ba7c24",
+      "previousActualWorktreeSHA256": "256f7241c9bbb48910bb63a3c02f3eda337aeb03833cd7674708b5e9d754c617",
+      "previousActualWorktreeBytes": 4660
+    },
+    {
+      "path": "Tests/Art/TextureProbe.swift",
+      "mode": "100644",
+      "git": "4d078f2321b3e68a31e0626dadad88498182b1a8",
+      "bytes": 795,
+      "sha256": "2746725ae9b206d1321d440650620f5b6cb2426ebbb428a2e64512d3e328887b",
+      "previousActualWorktreeSHA256": "a2809dbe065d76e5f175c14ea96cdf30881f374454e9e188749fb0eece090607",
+      "previousActualWorktreeBytes": 817
+    },
+    {
+      "path": "Tests/Art/WardrobeProbe.swift",
+      "mode": "100644",
+      "git": "62ef3ed2dee994cf30f5158bbc619ed78b9bbaee",
+      "bytes": 7871,
+      "sha256": "d48eac20ed7bee40c79fff114fe41109d831705cac1dca7525a44c45a1e585c6",
+      "previousActualWorktreeSHA256": "ed811eb2f963bbaeb495142afd906b1b613d5a88de5f64c1b9ee0ba828a8c5b4",
+      "previousActualWorktreeBytes": 8003
+    },
+    {
+      "path": "Tests/Art/contact-sheet.png",
+      "mode": "100644",
+      "git": "290332a6e19aedd2c6d0fcdec3f5bfca2545d128",
+      "bytes": 56920,
+      "sha256": "1db14765906ecd5b11864c1e95131d79121818f5e58868c8a5f324155f70275d",
+      "previousActualWorktreeSHA256": "1db14765906ecd5b11864c1e95131d79121818f5e58868c8a5f324155f70275d",
+      "previousActualWorktreeBytes": 56920
+    },
+    {
+      "path": "Tests/Art/generate.py",
+      "mode": "100644",
+      "git": "96318cd245b99df54f5ce0bf15b4090eeecdd87c",
+      "bytes": 16167,
+      "sha256": "3dac0eeb1494511933f1b5291aeca2cc4da1086bb0955929b541f85a6de9111a",
+      "previousActualWorktreeSHA256": "f018b311beb4f3bde2ac207d87b465fca93e7886a4c1528244a44d4f57a001a4",
+      "previousActualWorktreeBytes": 16397
+    },
+    {
+      "path": "Tests/Art/resting-pair.png",
+      "mode": "100644",
+      "git": "8dddac5e6319226c589e299e787226bafbc313e4",
+      "bytes": 614,
+      "sha256": "33ebf93753baf4861f5e2060a2331bde01753d5e2d038f42beeaf9939186fdae",
+      "previousActualWorktreeSHA256": "33ebf93753baf4861f5e2060a2331bde01753d5e2d038f42beeaf9939186fdae",
+      "previousActualWorktreeBytes": 614
+    },
+    {
+      "path": "Tests/Art/verify_art.py",
+      "mode": "100644",
+      "git": "c414d6bdcb63ae37c682ec1811b0a82745eb8c10",
+      "bytes": 4221,
+      "sha256": "94f3760dab337fa245ef90a08ae8dc35117256b7c5d57745ac9ac6699e57ccc2",
+      "previousActualWorktreeSHA256": "af07fd5e1719e2b3b10459519c7751d3f526153f8c5844c283929f986abd6265",
+      "previousActualWorktreeBytes": 4294
+    },
+    {
+      "path": "Tests/Art/wardrobe.png",
+      "mode": "100644",
+      "git": "b64cbdeca2d8060567d0eafe0cefbbf4df9b5cd1",
+      "bytes": 25275,
+      "sha256": "fee29c34b668eadad82576910997389a28c3d6a2ff53e7f44ce2feb676f6a627",
+      "previousActualWorktreeSHA256": "fee29c34b668eadad82576910997389a28c3d6a2ff53e7f44ce2feb676f6a627",
+      "previousActualWorktreeBytes": 25275
+    },
+    {
+      "path": "Tests/DesktopQA/DuetMenuProbe.swift",
+      "mode": "100644",
+      "git": "bfb37a52296f20519e71d7e20a9420757cd8da47",
+      "bytes": 9119,
+      "sha256": "1babcc58ed00c97aba84e8bc7011e5563f96a6eff3e0bde09e87da6b45bbe92d",
+      "previousActualWorktreeSHA256": "391395e6fef9cab24cf9bb15f51f16ce3aab420e0bdf4a6017eef48e516b60be",
+      "previousActualWorktreeBytes": 9273
+    },
+    {
+      "path": "Tests/DesktopQA/InputProbe.swift",
+      "mode": "100644",
+      "git": "8e1f4a8b5b79624c6c2b14ea1a4bb6d69cb55f41",
+      "bytes": 5881,
+      "sha256": "b3d74db221459b28d0cee328a52ac3ba178f33a7154fe597c6ec7166dd5ed0ff",
+      "previousActualWorktreeSHA256": "7c9d7d738d453eb6de717d43e62e85995b39308b758416eee28573080e3ea91a",
+      "previousActualWorktreeBytes": 5986
+    },
+    {
+      "path": "Tests/DesktopQA/LifecycleProbe.swift",
+      "mode": "100644",
+      "git": "e9e57263bb9f0318a63adf59adc5cfb124c5a578",
+      "bytes": 10920,
+      "sha256": "ed5fca641531308e3d1788c4188398dd9bc4dac38a7d3824754e1b2d42dd676c",
+      "previousActualWorktreeSHA256": "5e8b06ec7fba4541e8ea58827bf7af92ce0fd6e252f894f45ce67cfbb9e12157",
+      "previousActualWorktreeBytes": 11120
+    },
+    {
+      "path": "Tests/DesktopQA/NativeSoak.swift",
+      "mode": "100644",
+      "git": "5017bfa91ff7f0d147dbdca43d099a27d3515873",
+      "bytes": 21278,
+      "sha256": "98eb8b7ec31b736f9d6a9383535e6f7b853c685efc60f4fd69d3663b597121f8",
+      "previousActualWorktreeSHA256": "ea7b5f5664c6d71e3f4b5e4f88110b6cb0a69bb6484697f3146ec2de905c4904",
+      "previousActualWorktreeBytes": 21641
+    },
+    {
+      "path": "Tests/DesktopQA/PlacementProbe.swift",
+      "mode": "100644",
+      "git": "d92a1b58fd05ca8ca172f9040a86a80ea34c8cc1",
+      "bytes": 1660,
+      "sha256": "6eaf0aea7a859ecca487efd9106daa17f336f3c2d8c2dfd65577aec633e5f15e",
+      "previousActualWorktreeSHA256": "f0c8896138768d53ad88f814851d6964b8d08f4433d88bb6f3f08a5a14ba23ef",
+      "previousActualWorktreeBytes": 1686
+    },
+    {
+      "path": "Tests/DesktopQA/WindowProbe.swift",
+      "mode": "100644",
+      "git": "fe7bda497da009e54ec6ffc727c499da661e0c20",
+      "bytes": 21377,
+      "sha256": "3f1178b7c12cfe2849f36a2e5718b34b65302d015872faebb00c9835cc2ae7db",
+      "previousActualWorktreeSHA256": "df06df0d8ce2c2455b92b6b5b3147b0f5bba40db0f3e818637c4258b0048e638",
+      "previousActualWorktreeBytes": 21749
+    },
+    {
+      "path": "Tests/DesktopQA/run-mac.sh",
+      "mode": "100644",
+      "git": "4542301a72d5c3a2d73d9b6a04fc8017dd38418b",
+      "bytes": 1610,
+      "sha256": "c729b57b3e258f97aec62f552efe10ad5a56b61ead51b3840a8c92e941002672",
+      "previousActualWorktreeSHA256": "565250a246db0fd272f57623a32a126c1fe749c96b7c193fbd14564c8496d863",
+      "previousActualWorktreeBytes": 1649
+    },
+    {
+      "path": "Tests/PetsRuntimeTests/DuetRuntimeTests.swift",
+      "mode": "100644",
+      "git": "7035ef1578875cea73138afeb9d9f903ceed9056",
+      "bytes": 11229,
+      "sha256": "0a734b34d1aff5b9a409b3d851215425cb66dfc4a46f390878f9d1e6584f785a",
+      "previousActualWorktreeSHA256": "cce2f2724e675f038137c3815aee40f0a7126123a0529981ffefdfab48d23831",
+      "previousActualWorktreeBytes": 11430
+    },
+    {
+      "path": "Tests/PetsRuntimeTests/ReleaseDiscoveryTests.swift",
+      "mode": "100644",
+      "git": "a999a659287a13359849d223e79cb0d302bab78f",
+      "bytes": 4013,
+      "sha256": "17a3ffa9f94ee59cea8936154f480289dea64a5acf47d7f082536b6edd358eda",
+      "previousActualWorktreeSHA256": "09ba92a5fee47c9ea763c61323082c14e75ed058b1bd1c6a76e9838fe0bb92d5",
+      "previousActualWorktreeBytes": 4086
+    },
+    {
+      "path": "Tests/PetsTelemetryTests/VitalTests.swift",
+      "mode": "100644",
+      "git": "427e8a70f49d648fc798f97010cfbd96d5159d8d",
+      "bytes": 6112,
+      "sha256": "65e5696c7159ef4f3852215ad24d8d445511f892ffef7d03e4773637b18161d5",
+      "previousActualWorktreeSHA256": "7103b154c10e31257d2f7c0ce6f9823b4b70139d312438b1a19330254a54e223",
+      "previousActualWorktreeBytes": 6220
+    },
+    {
+      "path": "Tests/RuntimeQA/SceneProbe.swift",
+      "mode": "100644",
+      "git": "38185bd15eb57b6ba562df56a1c89b75ea95853a",
+      "bytes": 6247,
+      "sha256": "af7d23bb4b4d921591e85a93d7562db453cc2b48b44fcead1fb527fe8ecfa7db",
+      "previousActualWorktreeSHA256": "6e509621cdd73f889923797e78b0dda52f585eacd910a0dbaf9716f9f2f41eb1",
+      "previousActualWorktreeBytes": 6368
+    },
+    {
+      "path": "Tests/RuntimeQA/run-mac.sh",
+      "mode": "100644",
+      "git": "f13e36690d81f133d141199d4a863967c699a31c",
+      "bytes": 330,
+      "sha256": "f29e9ec172c86eb0c915d04b581255c6db54ed3cf6005545ceb3a075fff712f6",
+      "previousActualWorktreeSHA256": "1b1defb27545f9a17fa79e65c003d6794f206c440b467829bf499079d8fb6ffa",
+      "previousActualWorktreeBytes": 337
+    },
+    {
+      "path": "Tests/UpdateQA/OfflineProbe.swift",
+      "mode": "100644",
+      "git": "3aadfef20be252c17d7d7f33ed6a02de46298696",
+      "bytes": 15755,
+      "sha256": "bf523fe6bc558ea832e71e41ebf0ba347807b8a59404136e41328a33325159f0",
+      "previousActualWorktreeSHA256": "88f0dc1bbbca10a5646471fb5353d9d44ffdd18363a6d768ba7b5afb38577057",
+      "previousActualWorktreeBytes": 16017
+    },
+    {
+      "path": "Tests/UpdateQA/run.sh",
+      "mode": "100644",
+      "git": "8c10fdbc0ec0e3ecd42df7f6cf2466448ebcedb1",
+      "bytes": 585,
+      "sha256": "b36dfd9434e04e0b4ec2421b7d7c5139aa5d984fdc73923530bc801380272d43",
+      "previousActualWorktreeSHA256": "d8afe977336fac039293de530163d569e940cc711a761309da55fbeb0e5a111a",
+      "previousActualWorktreeBytes": 596
+    },
+    {
+      "path": "Tests/UpdateQA/staging-order.sh",
+      "mode": "100644",
+      "git": "dd6cfb192497c9a24554a437fd912fe20c0ab93c",
+      "bytes": 1744,
+      "sha256": "5df3f72ddc0fdded72a2be8354c296f42b12505174f3e8c9a4a4356e153dfea3",
+      "previousActualWorktreeSHA256": "972579d0cd9fcb596318cba3ba81b315ab8bb3c541590060f05a1c0428a95ef7",
+      "previousActualWorktreeBytes": 1780
+    },
+    {
+      "path": "Tests/run-clt-checks.sh",
+      "mode": "100755",
+      "git": "1e75b7da2f932d77dcf5b619f758f5efa29d556c",
+      "bytes": 3041,
+      "sha256": "56fd1f26ef7bca4f102c0fb1bbd4dbc51a9b23e5f1ae0cc1cfe690fe77d0c1af",
+      "previousActualWorktreeSHA256": "6e29c364c66e69de81e322902b89fc0f47ce6d75cf242d68e821548ff6e73991",
+      "previousActualWorktreeBytes": 3094
+    },
+    {
+      "path": "Windows/.gitattributes",
+      "mode": "100644",
+      "git": "2a2b2fb6057f5b5ed83a65139b0f045f8347b212",
+      "bytes": 34,
+      "sha256": "823a421b51ab7aea658f6d702e0103c263bc92bd72c257ffdfaf2dd14486771f",
+      "previousActualWorktreeSHA256": "823a421b51ab7aea658f6d702e0103c263bc92bd72c257ffdfaf2dd14486771f",
+      "previousActualWorktreeBytes": 34
+    },
+    {
+      "path": "Windows/.gitignore",
+      "mode": "100644",
+      "git": "a5755d6951945ea3369c72acb19b61778880db9d",
+      "bytes": 72,
+      "sha256": "e6f078bf75adc71a2183453a15e781abde4d742a174ee0bf74ee2835c03113fe",
+      "previousActualWorktreeSHA256": "e6f078bf75adc71a2183453a15e781abde4d742a174ee0bf74ee2835c03113fe",
+      "previousActualWorktreeBytes": 72
+    },
+    {
+      "path": "Windows/README.md",
+      "mode": "100644",
+      "git": "b8211bcd785ab8c19edcd74a39ceb7f86cbaad47",
+      "bytes": 2826,
+      "sha256": "70584e888b064bc07e53457d9041a240d401b5098566d93f5eba29b0737969d5",
+      "previousActualWorktreeSHA256": "70584e888b064bc07e53457d9041a240d401b5098566d93f5eba29b0737969d5",
+      "previousActualWorktreeBytes": 2826
+    },
+    {
+      "path": "Windows/build.ps1",
+      "mode": "100644",
+      "git": "46ee8fbc4a6b74170f3994bac34360c897b06d27",
+      "bytes": 1548,
+      "sha256": "f1f78b6dcd6f13cfbf2cf5a2b6e25382d72477a91dee49ed13df986ed22b6cbf",
+      "previousActualWorktreeSHA256": "f1f78b6dcd6f13cfbf2cf5a2b6e25382d72477a91dee49ed13df986ed22b6cbf",
+      "previousActualWorktreeBytes": 1548
+    },
+    {
+      "path": "Windows/cycle_decoder_test.go",
+      "mode": "100644",
+      "git": "0050233e1dc9bebc18cd43950f96a2790d06e04a",
+      "bytes": 2916,
+      "sha256": "23b11411379af84195aaa398d956887b07b1ac8e67613ed97013ee4e806286f8",
+      "previousActualWorktreeSHA256": "23b11411379af84195aaa398d956887b07b1ac8e67613ed97013ee4e806286f8",
+      "previousActualWorktreeBytes": 2916
+    },
+    {
+      "path": "Windows/draw_windows.go",
+      "mode": "100644",
+      "git": "9e1bf9302005b619243f3b89b6a4c6840510ee59",
+      "bytes": 4460,
+      "sha256": "b10c2772e0d1b1035a245033e7bea923e262f88985822b0e5f0ad7941eb68e7d",
+      "previousActualWorktreeSHA256": "b10c2772e0d1b1035a245033e7bea923e262f88985822b0e5f0ad7941eb68e7d",
+      "previousActualWorktreeBytes": 4460
+    },
+    {
+      "path": "Windows/go.mod",
+      "mode": "100644",
+      "git": "ecbcdca27e5a58ae5c0705abc9f8d7c068b640ef",
+      "bytes": 34,
+      "sha256": "86e12f9c19ec749f2678b8c379ef596ceb02fad4652c58276b6a07470d6efbd2",
+      "previousActualWorktreeSHA256": "86e12f9c19ec749f2678b8c379ef596ceb02fad4652c58276b6a07470d6efbd2",
+      "previousActualWorktreeBytes": 34
+    },
+    {
+      "path": "Windows/install.cmd",
+      "mode": "100644",
+      "git": "338b6982cb87347d899d47cdce688c64915dea2c",
+      "bytes": 546,
+      "sha256": "d4fb3f3cdc63a3d2ec148bb33640ff26a2836f8eeed50c36171057d88fb2a2be",
+      "previousActualWorktreeSHA256": "5e66778f7304fcfb98cf220b59bf903fc8063ddcb7f8c513049623b36b2c51bc",
+      "previousActualWorktreeBytes": 553
+    },
+    {
+      "path": "Windows/install_windows.go",
+      "mode": "100644",
+      "git": "71e91a6081b6e399538e2ab79d99944c08075686",
+      "bytes": 8320,
+      "sha256": "5a93b043393e0f1b5d26ee96c5d57804183c678b5e87e8695e8a882ddab343f0",
+      "previousActualWorktreeSHA256": "5a93b043393e0f1b5d26ee96c5d57804183c678b5e87e8695e8a882ddab343f0",
+      "previousActualWorktreeBytes": 8320
+    },
+    {
+      "path": "Windows/model.go",
+      "mode": "100644",
+      "git": "1a9c369037f9fea5a196a2f7ad08c8e4469b485a",
+      "bytes": 6936,
+      "sha256": "7da1895c8f36eb2337feab1c7e02e7ae6954eca0b6ffbf7bba3b68a0e6afbb11",
+      "previousActualWorktreeSHA256": "7da1895c8f36eb2337feab1c7e02e7ae6954eca0b6ffbf7bba3b68a0e6afbb11",
+      "previousActualWorktreeBytes": 6936
+    },
+    {
+      "path": "Windows/model_test.go",
+      "mode": "100644",
+      "git": "eaf6731129948b867d1039e0c2fbca75ed16576b",
+      "bytes": 5630,
+      "sha256": "0d80625f63bc962e03975219e356caad00489349291276f8d923ca76b85b30d8",
+      "previousActualWorktreeSHA256": "0d80625f63bc962e03975219e356caad00489349291276f8d923ca76b85b30d8",
+      "previousActualWorktreeBytes": 5630
+    },
+    {
+      "path": "Windows/native_windows_test.go",
+      "mode": "100644",
+      "git": "39542a99be16a2c8b252b6ab4d4120d945b16438",
+      "bytes": 4110,
+      "sha256": "071c352345a5bec48f4a9ad15f4ba7ab9f077e9468d3e8ab96f6021cae8c18bc",
+      "previousActualWorktreeSHA256": "071c352345a5bec48f4a9ad15f4ba7ab9f077e9468d3e8ab96f6021cae8c18bc",
+      "previousActualWorktreeBytes": 4110
+    },
+    {
+      "path": "Windows/recover.cmd",
+      "mode": "100644",
+      "git": "cebf0d66535e05b527c9a40909c2bcd0f6365c4a",
+      "bytes": 86,
+      "sha256": "d760d89fb64539e5431a9483d7a6ff1dacde4319cb36e6c72a62d78e31816b5b",
+      "previousActualWorktreeSHA256": "f08465e9dc8b257483ab31338b9e156a7612bc45486dd99bdb739ad0bdda9ec0",
+      "previousActualWorktreeBytes": 90
+    },
+    {
+      "path": "Windows/release.go",
+      "mode": "100644",
+      "git": "b98fe9ae55e29bd5a1498b1adab2c287582874a4",
+      "bytes": 3423,
+      "sha256": "c72ef96934212068a0a2a6acbd08c28a171b22b8b1988d89473d0a8c1a2d5b5d",
+      "previousActualWorktreeSHA256": "c72ef96934212068a0a2a6acbd08c28a171b22b8b1988d89473d0a8c1a2d5b5d",
+      "previousActualWorktreeBytes": 3423
+    },
+    {
+      "path": "Windows/tools/desktop-smoke.ps1",
+      "mode": "100644",
+      "git": "0a8b33ac399bf2a6dce6df10929acb6b85952f4d",
+      "bytes": 10130,
+      "sha256": "d9c30ed28373f87207fb34e34cc36ec30be6349f6f60defa1c2de58a05593618",
+      "previousActualWorktreeSHA256": "d9c30ed28373f87207fb34e34cc36ec30be6349f6f60defa1c2de58a05593618",
+      "previousActualWorktreeBytes": 10130
+    },
+    {
+      "path": "Windows/tools/exe_icon.py",
+      "mode": "100644",
+      "git": "09813b2aef2889e10f2147f869594a029642f535",
+      "bytes": 2196,
+      "sha256": "25568668d122e2fc7b60360c1f5557089533a491b0f70b7b9f84b3807f226364",
+      "previousActualWorktreeSHA256": "25568668d122e2fc7b60360c1f5557089533a491b0f70b7b9f84b3807f226364",
+      "previousActualWorktreeBytes": 2196
+    },
+    {
+      "path": "Windows/tools/export.py",
+      "mode": "100644",
+      "git": "84b4d16c60eec9dadaaf511a85b17bf55bf4b5f7",
+      "bytes": 4729,
+      "sha256": "43775e7ba675564c183c645c02d274226b03d6d6395d55ad47b31d1b8a906a53",
+      "previousActualWorktreeSHA256": "43775e7ba675564c183c645c02d274226b03d6d6395d55ad47b31d1b8a906a53",
+      "previousActualWorktreeBytes": 4729
+    },
+    {
+      "path": "Windows/tools/sign-feed.ps1",
+      "mode": "100644",
+      "git": "f8b1b685d0d70a8addae482e799e7a86f9e19d14",
+      "bytes": 1204,
+      "sha256": "66a5965f9185feeae5356d14e672ded5e15cf8a28ae51adabb17f0f8a8746ea3",
+      "previousActualWorktreeSHA256": "66a5965f9185feeae5356d14e672ded5e15cf8a28ae51adabb17f0f8a8746ea3",
+      "previousActualWorktreeBytes": 1204
+    },
+    {
+      "path": "Windows/ui_windows.go",
+      "mode": "100644",
+      "git": "2c6485adbd81d90d23a2ca8887197615c364b7a2",
+      "bytes": 15282,
+      "sha256": "41d414f98d39a21bfdcb1f0306568e3e7d3c03e2c6e498cbc06fe680f315f731",
+      "previousActualWorktreeSHA256": "41d414f98d39a21bfdcb1f0306568e3e7d3c03e2c6e498cbc06fe680f315f731",
+      "previousActualWorktreeBytes": 15282
+    },
+    {
+      "path": "Windows/update_windows.go",
+      "mode": "100644",
+      "git": "25d9b0b638185b4780d9a533df89e58e4bd68f88",
+      "bytes": 7032,
+      "sha256": "2c9afa3dddbe274f254f22f84d155e005bc8129dba0fec6533c9ed6a0839cfe2",
+      "previousActualWorktreeSHA256": "2c9afa3dddbe274f254f22f84d155e005bc8129dba0fec6533c9ed6a0839cfe2",
+      "previousActualWorktreeBytes": 7032
+    },
+    {
+      "path": "Windows/vitals_windows.go",
+      "mode": "100644",
+      "git": "b0cf855544df7fbd5021890947589dc77b844389",
+      "bytes": 2082,
+      "sha256": "0728f93e8a84c9b4c89db0a592c59a793ed6a810cc1b778860ddca1f189935fa",
+      "previousActualWorktreeSHA256": "0728f93e8a84c9b4c89db0a592c59a793ed6a810cc1b778860ddca1f189935fa",
+      "previousActualWorktreeBytes": 2082
+    },
+    {
+      "path": "Windows/winapi_windows.go",
+      "mode": "100644",
+      "git": "d83a0892b7b9e453b7a846b54596bebb65b1704b",
+      "bytes": 4616,
+      "sha256": "defdbcafa05032dcf1ff3b3146f2c63d7d757becad062693a2b830baf128c73c",
+      "previousActualWorktreeSHA256": "defdbcafa05032dcf1ff3b3146f2c63d7d757becad062693a2b830baf128c73c",
+      "previousActualWorktreeBytes": 4616
+    },
+    {
+      "path": "Windows/windows-spki.txt",
+      "mode": "100644",
+      "git": "0da23c17ae223dba1dfeae037785216b2a2b0ab1",
+      "bytes": 565,
+      "sha256": "45aaeb3f347badb7d61b06816d401bf0a61f591b3a5e3fa56a09e96ce011a9eb",
+      "previousActualWorktreeSHA256": "45aaeb3f347badb7d61b06816d401bf0a61f591b3a5e3fa56a09e96ce011a9eb",
+      "previousActualWorktreeBytes": 565
+    },
+    {
+      "path": "docs/LOCAL-UPDATES.md",
+      "mode": "100644",
+      "git": "dcac39af3f896f1af8e77175a3d291550db8e3bb",
+      "bytes": 2747,
+      "sha256": "583828e5fea53ff7f917ccb2634d7a1b08e4c075cd022be10adadf2f6fc3fe58",
+      "previousActualWorktreeSHA256": "96a535617da892e79b219200a40472b08f947e95027e24801a2bb28f35de608b",
+      "previousActualWorktreeBytes": 2775
+    },
+    {
+      "path": "docs/SIGNED-UPDATES.md",
+      "mode": "100644",
+      "git": "ca1de27300e2f43f70f95eb0791d047946d8e0be",
+      "bytes": 1971,
+      "sha256": "93416a17765ca352917a339e9726565873d1a5d392c757d754e0452425c418ba",
+      "previousActualWorktreeSHA256": "4f551f86a36ab99b351a72da95ee0c1e85a8a25e04794feea0eebd4c815cd83c",
+      "previousActualWorktreeBytes": 1986
+    },
+    {
+      "path": "docs/update-discovery.md",
+      "mode": "100644",
+      "git": "d1da42985b8372da043a6fa6330321b34c788c3b",
+      "bytes": 1694,
+      "sha256": "9d2b4f1b1b6c2dd03d836aa088ff2825c716df1af341346c626bcbf3a15b62a6",
+      "previousActualWorktreeSHA256": "da7a7d07592e1ef320f9c71f79a8807caa35ff8fc5f5e7f28adc01229c09d967",
+      "previousActualWorktreeBytes": 1701
+    },
+    {
+      "path": "docs/validation-0.1.5.md",
+      "mode": "100644",
+      "git": "a764e004f0aa08f07e190b628c9b41686f2ac878",
+      "bytes": 3301,
+      "sha256": "318476956f8d3bb17465766e9f68e88f0a46e1a59433d61032fe608a91214f59",
+      "previousActualWorktreeSHA256": "a5268fcb45a02a6a6bf6e54c80efb6e0b4a46755b6f734076925011381ba12cd",
+      "previousActualWorktreeBytes": 3337
+    },
+    {
+      "path": "updates/local-appcast.xml",
+      "mode": "100644",
+      "git": "1df08d3a2f30c3e31b132bc68f61fd45d9865e3e",
+      "bytes": 1353,
+      "sha256": "0a67f538db58aa43f72c3c9b879ececd1a76b12724c5caf49c03b20c74a5d919",
+      "previousActualWorktreeSHA256": "ddc73edc56ba8bc73591ff4cfd3a980d8df41339e00c448aab437bbb9231e556",
+      "previousActualWorktreeBytes": 1372
+    },
+    {
+      "path": "updates/windows-stable.json",
+      "mode": "100644",
+      "git": "e4ddf5a32f1caab54beee12d4d7ff8f8d9c44681",
+      "bytes": 753,
+      "sha256": "d5d88e9d0c50acb21a06f25d17aecf59cd2350cce83c29a427ca1ffddb29c2c2",
+      "previousActualWorktreeSHA256": "d5d88e9d0c50acb21a06f25d17aecf59cd2350cce83c29a427ca1ffddb29c2c2",
+      "previousActualWorktreeBytes": 753
+    }
+  ],
+  "changes": [
+    {
+      "path": "Windows/model.go",
+      "mode": "100644",
+      "bytes": 7502,
+      "sha256": "6683ae67c631867fc5f8b38b8a94d611d2b227e5113439fc383d8bc049ef41e1",
+      "git": "f25b96125fe176b80c9b45e1132d085f7af4f0e6"
+    },
+    {
+      "path": "Windows/quiet_timer.go",
+      "mode": "100644",
+      "bytes": 571,
+      "sha256": "ef66e4cefb123ee5b14563ca24108820724466ca15d92824765a3e69b44262ca",
+      "git": "e686c62df996a4acafc33b6ea1671dcf03316d85"
+    },
+    {
+      "path": "Windows/quiet_timer_test.go",
+      "mode": "100644",
+      "bytes": 2587,
+      "sha256": "b7ba02f47dc3c84b20a9c4a8a5af6e07b47942d3acbcfc47104889fdaa7a3b54",
+      "git": "18c9ff308a1de172e2f42ecbe7277e0ee4a921d1"
+    },
+    {
+      "path": "Windows/ui_windows.go",
+      "mode": "100644",
+      "bytes": 16508,
+      "sha256": "d1cc3cbff1b607d46e492d745433eb8f998d2e42de3463583dbed8aa5b8306d8",
+      "git": "ab1558bd7cdca46cbaec5e41dd9d090d76d665a9"
+    }
+  ],
+  "qaPaths": [
+    ".github/workflows/pixelduet-quiet-native-proof.yml",
+    ".qa/pixelduet-quiet-timer/expected.json",
+    ".qa/pixelduet-quiet-timer/prepare.py",
+    ".qa/pixelduet-quiet-timer/review.py",
+    ".qa/pixelduet-quiet-timer/run.ps1",
+    ".qa/pixelduet-quiet-timer/quiet_native_windows_test.go"
+  ],
+  "go": {
+    "version": "go1.27.5",
+    "zipSHA256": "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847",
+    "exeSHA256": "cd2b16395b939317e74e2237612ebd7a95cca6d423427f71905fb26341cdb109"
+  },
+  "art": {
+    "atlas.bin": "8e49dbf60b09a9c7bffb70da7ca86c411a5c06ecd971f492efa958ba954e025d",
+    "catalog.json": "ee19bc16374f8c3875aa40e2f8abc1fbbbd385f8e1712370453f0de70874a37f"
+  },
+  "prereg": {
+    "quietWindowMS": 15000,
+    "quietWallMS": [
+      15000,
+      16500
+    ],
+    "baselineCallbacks": [
+      45,
+      65
+    ],
+    "candidateCallbacks": [
+      1,
+      4
+    ],
+    "relativeMax": 0.1,
+    "vitalsDeltaMS": [
+      12000,
+      13000
+    ],
+    "hoverOpenMS": [
+      325,
+      900
+    ],
+    "policy": "explicit manual quiet with actual reduced motion forced only by task-owned app flag; actual local controlled autoplay/airborne states separately",
+    "primary": "real Win32 WM_TIMER id1 callback count in owned fixture; no CPU, resident memory, normal motion or production adoption claim",
+    "fullMatrix20PercentGateUnchanged": true
+  }
+}
