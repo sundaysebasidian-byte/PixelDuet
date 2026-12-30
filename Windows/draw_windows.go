@@ -8,7 +8,7 @@ import (
 
 func petIcon() uintptr {
 	var frames [4 * W * H]byte
-	if cycle(0, 0, 0, frames[:]) != nil {
+	if liveCycleDecoder.cycle(0, 0, 0, frames[:]) != nil {
 		return call(u, "LoadIconW", 0, 32512)
 	}
 	const size = 32
@@ -34,7 +34,7 @@ func petIcon() uintptr {
 	return icon
 }
 
-var colors [H * W]uint32
+var colors [2]frameColors
 
 func fill(dc uintptr, r rect, rgb uint32) {
 	b := call(g, "CreateSolidBrush", uintptr(rgb))
@@ -81,17 +81,10 @@ func drawContent(h, dc uintptr, i int) {
 	var r rect
 	call(u, "GetClientRect", h, ptr(&r))
 	if i >= 0 {
-		idx := scene.Pets[i].Frame * H * W
-		for j, v := range cached[i][idx : idx+H*W] {
-			if v == 0 {
-				colors[j] = 0xff00ff
-			} else {
-				colors[j] = lib.Palette[v]
-			}
-		}
+		pixels := colors[i].pixels(cached[i][:], scene.Pets[i].Frame)
 		info := bmp{Size: 40, Width: W, Height: -H, Planes: 1, Bits: 32}
 		call(g, "SetStretchBltMode", dc, 3)
-		call(g, "StretchDIBits", dc, 0, 0, uintptr(r.R), uintptr(r.B), 0, 0, W, H, ptr(&colors[0]), ptr(&info), 0, 0xcc0020)
+		call(g, "StretchDIBits", dc, 0, 0, uintptr(r.R), uintptr(r.B), 0, 0, W, H, ptr(&pixels[0]), ptr(&info), 0, 0xcc0020)
 		return
 	}
 	dark := darkTheme()
