@@ -195,10 +195,15 @@ func (s *Scene) nextDuo() {
 	s.start(lib.Scores[s.DuoNext].Beats)
 	s.DuoNext = (s.DuoNext + 11) % len(lib.Scores)
 }
+
 // stationaryRest identifies a fixed physical/frame state of tickTime.
 // Autoplay can still change the cooldown, so callers must handle its deadline.
-func (s *Scene) stationaryRest() bool {
-	if s.run || s.Held != -1 {
+func (s *Scene) stationaryRest() bool { return !s.run && s.stationarySprites() }
+
+// Shared fixed geometry predicate, also used by a reduced-motion beat where
+// the scene remains running but only its countdown is allowed to advance.
+func (s *Scene) stationarySprites() bool {
+	if s.Held != -1 {
 		return false
 	}
 	for _, p := range s.Pets {
@@ -208,6 +213,12 @@ func (s *Scene) stationaryRest() bool {
 		}
 	}
 	return math.Abs(s.Pets[0].X-s.Pets[1].X) >= 38
+}
+
+// Only an already stationary, running reduced-motion beat is eligible.
+func (s *Scene) reducedBeatParkable() bool {
+	return s.Reduced && s.run && len(s.beats) != 0 &&
+		s.left > .5 && s.left <= 10 && s.stationarySprites()
 }
 
 // quietParkable retains the existing exact no-autoplay fixed point.

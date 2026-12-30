@@ -1,0 +1,63 @@
+name: PixelDuet stable reduced-motion static action scoped native proof
+on:
+  push:
+    branches: [qa/pixelduet-windows-reduced-beat-1231]
+permissions:
+  contents: read
+jobs:
+  owned-windows-reduced-beat:
+    if: github.repository == 'sundaysebasidian-byte/PixelDuet' && github.ref == 'refs/heads/qa/pixelduet-windows-reduced-beat-1231' && github.run_attempt == 1 && github.event.created == true && github.event.forced == false && github.event.deleted == false
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact binary Git-object stable source admission
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $raw=Join-Path $env:RUNNER_TEMP 'pixelduet-reduced-proof-qa'
+          $bootstrap=Join-Path $env:RUNNER_TEMP 'pixelduet-reduced-proof-bootstrap.py'
+          if((Test-Path $raw)-or(Test-Path $bootstrap)){throw 'Fresh owned source root required'}
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop | Where-Object {$_.Source -notmatch '[\/]WindowsApps[\/]'} | Select-Object -First 1
+          if(!$py){throw 'Actual Python required'}
+          $code=@'
+          from pathlib import Path
+          import hashlib,json,subprocess,sys,os
+          pins=[{'name': 'expected.json', 'bytes': 26303, 'sha256': '270dd7e7506a6936925a9685da1c611fe2e781b9388f443c82fe8a93f45aad8d', 'git': '692eeb54bf381ea1dd9587a261d46e87ae063864'}, {'name': 'prepare.py', 'bytes': 3504, 'sha256': '2e17ede454989bb3701df7ca5adaf5d1a4cded7f85db5130e28a34307c3ca19b', 'git': '2ecde237c9c60a616c8511df50c93613e6c3f06c'}, {'name': 'reduced_native_windows_test.go', 'bytes': 20640, 'sha256': '1da73e3311dc4cbd6bb2400eebcb3f38c2afaad46b3ab50fed25d28e0393f7dd', 'git': 'e6aa835c6eeb2cb83ddacdb57b6534fea0451f3a'}, {'name': 'review.py', 'bytes': 10040, 'sha256': 'a82a7f011b5e477e895b490944784bdfe0a23405d9992043132ebb1324acd932', 'git': '565d731a6415cb2247f570e9451885eae9fc2224'}, {'name': 'run.ps1', 'bytes': 6936, 'sha256': 'ebed1eea714bc6dc41c47e07bdb4c8b3c845a6c53dec390cc75e406502a60dc9', 'git': '861f553f1eb99f21ba0a77c0e80a47d4fb628756'}]
+          repo=Path(sys.argv[1]);root=Path(sys.argv[2]);root.mkdir(exist_ok=False)
+          def git(*a):return subprocess.check_output(['git','-C',str(repo),*a])
+          head=git('rev-parse','HEAD').decode().strip()
+          if head!=os.environ['GITHUB_SHA']:raise ValueError('exact checkout')
+          for pin in pins:
+           name=pin['name'];assert Path(name).name==name and name not in ('.','..')
+           h=git('rev-parse','HEAD:.qa/pixelduet-reduced-beat/'+name).decode().strip()
+           b=git('cat-file','blob',h)
+           if h!=pin['git'] or len(b)!=pin['bytes'] or hashlib.sha256(b).hexdigest()!=pin['sha256'] or hashlib.sha1(b'blob '+str(len(b)).encode()+bytes([0])+b).hexdigest()!=h:raise ValueError('exact QA blob mismatch '+name)
+           with (root/name).open('xb') as f:f.write(b)
+           if (root/name).read_bytes()!=b:raise ValueError('binary QA readback')
+          with (root/'transport.json').open('x',encoding='utf-8') as f:json.dump({'head':head,'rows':pins,'normalization':False,'actualBinaryReadback':True},f,indent=2)
+          '@
+          [IO.File]::WriteAllText($bootstrap,$code,[Text.UTF8Encoding]::new($false))
+          & $py.Source -B $bootstrap $env:GITHUB_WORKSPACE $raw
+          if($LASTEXITCODE-ne0){throw 'Exact binary source admission failed'}
+      - name: Stable same-source old and new ordinary build plus owned native wake proof
+        shell: pwsh
+        timeout-minutes: 13
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-reduced-proof-qa'
+          & (Join-Path $qa 'run.ps1') -Repo $env:GITHUB_WORKSPACE -QA $qa
+          if($LASTEXITCODE-ne0){throw 'Stable scoped native proof HOLD'}
+      - name: Retain raw evidence (no app preferences or release binary)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-stable-reduced-beat-actual-NOT-RELEASE
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/pixelduet-reduced-proof-qa/transport.json
+            ${{ runner.temp }}/pixelduet-reduced-proof-evidence/**

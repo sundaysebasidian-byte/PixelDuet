@@ -53,6 +53,8 @@ var rate uintptr
 var quietParked bool
 var autoRestMS uintptr
 var autoRestCooldown float64
+var reducedBeatMS uintptr
+var reducedBeatLeft float64
 var menuOpen bool
 
 func loadPrefs() {
@@ -207,6 +209,19 @@ func settleAutoplayRest(now time.Time) bool {
 	return true
 }
 
+// Rebase the previously armed static reduced-motion action before any new
+// model policy or input. A canceled/replaced beat never inherits old time.
+func settleReducedBeat(now time.Time) bool {
+	if reducedBeatMS == 0 {
+		return false
+	}
+	scene.finishReducedBeat(now.Sub(lastTick).Seconds(), reducedBeatMS, reducedBeatLeft)
+	reducedBeatMS = 0
+	reducedBeatLeft = 0
+	lastTick = now
+	return true
+}
+
 // External input/display events that end the stationary epoch must not wait
 // for the distant vitals deadline. tick rebases the dormant sim clock.
 func wakeQuietTimer() {
@@ -218,7 +233,9 @@ func wakeQuietTimer() {
 func tick() {
 	now := time.Now()
 	dt := now.Sub(lastTick).Seconds()
-	if settleAutoplayRest(now) || (quietParked && !canParkQuiet()) {
+	settledAuto := settleAutoplayRest(now)
+	settledReduced := settleReducedBeat(now)
+	if settledAuto || settledReduced || (quietParked && !canParkQuiet()) {
 		dt = 0
 	}
 	lastTick = now
@@ -226,6 +243,8 @@ func tick() {
 		quietParked = false
 		autoRestMS = 0
 		autoRestCooldown = 0
+		reducedBeatMS = 0
+		reducedBeatLeft = 0
 		if rate != 0 {
 			call(u, "KillTimer", ctl, 1)
 			rate = 0
@@ -291,6 +310,7 @@ func tick() {
 	}
 	park := false
 	autoPark := false
+	reducedPark := false
 	if hz == quietPollMS && !sampled && canParkRest() {
 		if scene.quietParkable() {
 			hz = quietVitalsMS(time.Now(), lastVitals, vit.CPU)
@@ -300,14 +320,28 @@ func tick() {
 			park = hz > quietPollMS
 			autoPark = park
 		}
+	} else if hz == 100 && !sampled && canParkRest() && !menuOpen && scene.reducedBeatParkable() {
+		// Keep the existing vitals deadline; short deadlines use the
+		// original reduced-motion timer, not the 250 ms rest fallback.
+		limit := quietVitalsMS(time.Now(), lastVitals, vit.CPU) / 100 * 100
+		sleep := min(limit, reducedBeatDelayMS(scene.left))
+		if sleep > quietPollMS {
+			hz = sleep
+			park = true
+			reducedPark = true
+		}
 	}
 	if rate != hz {
 		if quietParked || park {
 			// Preserve the known prior timer on a failed rearm, with an
 			// ordinary fallback. External wakes can then safely retry.
 			if call(u, "SetTimer", ctl, 1, hz, 0) == 0 {
-				if hz != quietPollMS && call(u, "SetTimer", ctl, 1, quietPollMS, 0) != 0 {
-					rate = quietPollMS
+				fallback := uintptr(quietPollMS)
+				if reducedPark {
+					fallback = 100
+				}
+				if hz != fallback && call(u, "SetTimer", ctl, 1, fallback, 0) != 0 {
+					rate = fallback
 					quietParked = false
 				}
 				return
@@ -321,6 +355,10 @@ func tick() {
 	if autoPark {
 		autoRestMS = hz
 		autoRestCooldown = scene.cooldown
+	}
+	if reducedPark {
+		reducedBeatMS = hz
+		reducedBeatLeft = scene.left
 	}
 }
 func dragMove(i int, p point) {
@@ -388,6 +426,8 @@ func recoverInput() {
 	// elapsed time while Windows was suspended.
 	autoRestMS = 0
 	autoRestCooldown = 0
+	reducedBeatMS = 0
+	reducedBeatLeft = 0
 	if down >= 0 {
 		endDrag(down, false)
 	}
@@ -420,7 +460,7 @@ func removeTray() {
 func askMenu(i int) {
 	wasMenuOpen := menuOpen
 	menuOpen = true
-	if autoRestMS != 0 {
+	if autoRestMS != 0 || reducedBeatMS != 0 {
 		tick()
 	}
 	if down >= 0 {
@@ -619,12 +659,18 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x02b1: // WTS_SESSION_LOCK / UNLOCK: drop transient capture, not preferences.
 		if h == ctl && (w == 7 || w == 8) {
+			if w == 7 {
+				settleReducedBeat(time.Now())
+			}
 			suspended = w == 7
 			recoverInput()
 		}
 		return 0
 	case 0x0218: // PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC.
 		if h == ctl && (w == 4 || w == 7 || w == 18) {
+			if w == 4 {
+				settleReducedBeat(time.Now())
+			}
 			suspended = w == 4
 			recoverInput()
 		}
@@ -648,7 +694,9 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x1a, 0x7e, 0x2e0:
 		if ctl != 0 {
-			settleAutoplayRest(time.Now())
+			now := time.Now()
+			settleAutoplayRest(now)
+			settleReducedBeat(now)
 			systemMotion()
 			if card != 0 {
 				refreshCardMaterial()
