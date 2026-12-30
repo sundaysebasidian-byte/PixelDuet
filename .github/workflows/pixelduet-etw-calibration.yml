@@ -1,0 +1,59 @@
+name: PixelDuet exact native scheduler calibration (not release)
+on:
+  push:
+    branches: [qa/pixelduet-etw-occupancy-1231]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  owner-scheduler-calibration:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact prior QA parent and raw calibration code
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((git rev-parse HEAD^).Trim()-cne'0dead3fd82d1475b65b39cc65462d862f6e55e94' -or (git rev-parse 'HEAD^1^{tree}').Trim()-cne'069778964b7bfddfa7b258c23c1cad79d1474642'){throw 'Exact prior actual native source parent required'}
+          $code=@'
+          import hashlib,os,subprocess
+          from pathlib import Path
+          rows=[['.qa/pixelduet-etw/contract.json', 'contract.json', '153e8754988b00ed1da3db20f0623beff5683d1c9ec6f8d8852bfd988ced8c92', '2b3cfa56ca395ab21bdfcf05b0d0b136f2aabbf2', 2842], ['.qa/pixelduet-etw/measure.ps1', 'measure.ps1', '73481bcbe0c99f54ff695b0ddfc34cd4aa00b5c2838b6080c668fb9c676c7237', '47ea4fc8d58311d041334617c0ca475f1ec2f885', 27170], ['.qa/pixelduet-etw/review_etw.py', 'review_etw.py', 'a07638fff5b9328984550eea19b384eea87d3cfe13670e21e35e2ddd6ea27a59', '5ddf2bc875803d86e5ebc78e57f38ab616d192bf', 22369], ['.qa/pixelduet-etw/run.ps1', 'run.ps1', '42a6b05e6440e42b20435f39b06484fc384d733d6f236c71c77b25707db975c3', '24a7f7b58528b7bd1f12af5941f4f1029ee62c57', 5844], ['.qa/pixelduet-etw/trace_reduce.py', 'trace_reduce.py', 'eb4e31a272bada13eddf94e4f80b622d06edbe4324221959ee922b2c98dfabd2', '1c667be22e9c0bb3ba39e40ca58f8576c78603d8', 6495], ['.qa/pixelduet-integrated-proof/native.cs', 'native.cs', 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c', '3af47700318e36ec52678bdbcbe4cf4e1dd8d234', 15909], ['.qa/pixelduet-integrated-proof/owned-memory-accounting.cs', 'owned-memory-accounting.cs', '419f2f6f8ec6a2eccaff80841cc4746622997a0429288d838719f267639c43f7', '5ff3ecded27e04876510805950b051ce6df73239', 9115], ['.qa/pixelduet-integrated-proof/oracle.py', 'oracle.py', '958a3afdcc5e751103ccf523bcc32e0e199c96290b314c8a08c5df03fc69cf77', 'e546f2793d59d1611ce5f60817b57b1c11ca58b3', 4755], ['.qa/pixelduet-integrated-proof/review.py', 'prior/review.py', 'a3a38a60d1232ed1e99596ff8d8034c8af5482d857b8c5c573822b16bd10fa8a', 'd5bd314d646ad2016463aff41a3fe9958de037dd', 26106], ['.qa/pixelduet-integrated-proof/contract.json', 'prior/contract.json', 'e0f4987062c2c38ff00138aaf79f62edbbc995017a538c8f5e8baad6d261ca40', 'c48b834b06c23014c984d449e3282194aa079002', 53952], ['.qa/pixelduet-integrated-proof/oracle.py', 'prior/oracle.py', '958a3afdcc5e751103ccf523bcc32e0e199c96290b314c8a08c5df03fc69cf77', 'e546f2793d59d1611ce5f60817b57b1c11ca58b3', 4755]]
+          root=Path(os.environ['GITHUB_WORKSPACE'])
+          dest=Path(os.environ['RUNNER_TEMP'])/'pixelduet-etw-qa-raw'
+          dest.mkdir(exist_ok=False)
+          for path,name,sha,oid,size in rows:
+           data=subprocess.check_output(['git','-C',str(root),'cat-file','blob',os.environ['GITHUB_SHA']+':'+path])
+           assert len(data)==size and hashlib.sha256(data).hexdigest()==sha and hashlib.sha1(b'blob '+str(size).encode()+bytes([0])+data).hexdigest()==oid,path
+           target=dest/name;target.parent.mkdir(parents=True,exist_ok=True)
+           with target.open('xb') as f:f.write(data)
+          print("Exact binary Git-object QA and prior proof code",len(rows))
+          '@
+          $code | python -B -
+          if($LASTEXITCODE-ne0){throw 'Exact raw calibration QA pins failed'}
+      - name: Reuse exact actual tested stable A/B executables (no build)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: integrated-windows-actual
+          run-id: 52810334796
+          repository: sundaysebasidian-byte/PixelDuet
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pixelduet-etw-prior-input
+      - name: Signed preinstalled xperf and bounded exact actual calibration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-etw-qa-raw'
+          $prior=Join-Path $env:RUNNER_TEMP 'pixelduet-etw-prior-input'
+          & (Join-Path $qa 'run.ps1') -QA $qa -Prior $prior
+      - name: Upload only owned process evidence and sanitized scheduler data
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-etw-calibration-actual
+          if-no-files-found: error
+          path: ${{ runner.temp }}/pixelduet-etw-evidence
