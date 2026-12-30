@@ -34,6 +34,14 @@ jobs:
           "$RUNNER_TEMP/placement"
           swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/TextureProbe.swift -o "$RUNNER_TEMP/texture"
           for i in 1 2 3; do "$RUNNER_TEMP/texture"; done
+      - name: Primary image cache probe
+        run: |
+          swiftc -O -parse-as-library Sources/PixelDuet/Art/*.swift Tests/Art/ImageCacheProbe.swift -o "$RUNNER_TEMP/image-cache"
+          "$RUNNER_TEMP/image-cache"
+      - name: Color profile relabel cache probe
+        run: |
+          swiftc -O -parse-as-library Sources/PixelDuet/Desktop/PixelCanvas.swift Sources/PixelDuet/{Art,Runtime}/*.swift Tests/Art/PixelColorRelabelProbe.swift -o "$RUNNER_TEMP/color-relabel-cache"
+          "$RUNNER_TEMP/color-relabel-cache"
       - name: Desktop window, menu and input probes
         timeout-minutes: 8
         run: sh Tests/DesktopQA/run-mac.sh --duets --resume --input
@@ -43,3 +51,137 @@ jobs:
         with:
           name: renders
           path: ${{ runner.temp }}/renders
+
+  windows-native:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Exact checkout receipt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ev = Join-Path $env:RUNNER_TEMP 'pixelduet-windows-evidence'
+          New-Item -ItemType Directory -Path $ev | Out-Null
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Checkout identity mismatch' }
+          $tree = (git rev-parse 'HEAD^{tree}').Trim()
+          if ($LASTEXITCODE -ne 0 -or !$tree) { throw 'Missing checkout tree' }
+          git ls-tree -r -l HEAD | Set-Content -Encoding utf8 (Join-Path $ev 'source-tree.txt')
+          if ($LASTEXITCODE -ne 0) { throw 'Source tree receipt failed' }
+          [ordered]@{
+            Repository=$env:GITHUB_REPOSITORY; Event=$env:GITHUB_EVENT_NAME
+            Ref=$env:GITHUB_REF; Checkout=$head; Tree=$tree
+            Run=$env:GITHUB_RUN_ID; Attempt=$env:GITHUB_RUN_ATTEMPT
+            Job=$env:GITHUB_JOB; RunnerOS=$env:RUNNER_OS; Architecture=$env:RUNNER_ARCH
+          } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'checkout.json')
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+          cache: false
+      - name: Build and exact native test roster
+        shell: pwsh
+        env:
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOFLAGS: '-v'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ev = Join-Path $env:RUNNER_TEMP 'pixelduet-windows-evidence'
+          $dist = Join-Path $env:RUNNER_TEMP 'pixelduet-windows-candidate'
+          $log = Join-Path $ev 'build-console.log'
+          $go = (Get-Command go.exe -CommandType Application -All -ErrorAction Stop | Select-Object -First 1).Source
+          $py = Get-Command python.exe -CommandType Application -All -ErrorAction Stop |
+            Where-Object { $_.Source -notmatch '[\\/]WindowsApps[\\/]' } | Select-Object -First 1
+          if (!$py) { throw 'No real Python interpreter' }
+          $goVersion = (& $go version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $goVersion -ne 'go version go1.27.5 windows/amd64') { throw 'Go identity mismatch' }
+          $pyVersion = (& $py.Source -c 'import sys; assert sys.version_info >= (3,10); print(sys.version.split()[0])').Trim()
+          if ($LASTEXITCODE -ne 0 -or !$pyVersion) { throw 'Python identity mismatch' }
+          [ordered]@{Go=$goVersion;GoSHA256=(Get-FileHash -LiteralPath $go -Algorithm SHA256).Hash.ToLowerInvariant();Python=$pyVersion} |
+            ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $ev 'toolchain.json')
+          & .\Windows\build.ps1 -Destination $dist -Python $py.Source -Go $go *>&1 |
+            Tee-Object -FilePath $log
+          $lines = @(Get-Content -LiteralPath $log)
+          $expected = @(
+            'TestCompleteCatalog','TestAllMovementsReachable','TestLongRunBoundedInteractive',
+            'TestReducedMotionAndQuiet','TestVitalHysteresis','TestUpdatePinAndTamper',
+            'TestPowerSaverSuppressesOnlyAutoplay','TestWindowsStructureLayout','TestNativeReadings',
+            'TestAtomicUpgradeAndRollback','TestRealChildFailureRestoresOriginalBytes',
+            'TestInterruptedRecoveryNeverClobbersUnknownImage','TestNextUpgradeReplacesExistingBackup',
+            'TestAllOwnedCyclePixels','TestOwnedCycleMalformedAndRecovery','TestOwnedCyclesIndependentConcurrentOwners',
+            'TestQuietParkMatchesRealTickFixedPoint','TestQuietParkRetainsEveryAwakeCause','TestQuietVitalsKeepsExactlyTheExistingDeadline',
+            'TestAutoplayRestMatchesOrdinaryTickSequence','TestAutoplayRestLateAndEarlyWake','TestAutoplayRestRefusesMutatedOrMovingScene'
+          )
+          $actual = @($lines | ForEach-Object { if ($_ -cmatch '^--- PASS: (Test[A-Za-z0-9_]+) \(') { $Matches[1] } })
+          $subtests = @($lines | ForEach-Object { if ($_ -cmatch '^\s+--- PASS: (TestRealChildFailureRestoresOriginalBytes/(?:exit|hang)) \(') { $Matches[1] } })
+          $expectedSub = @('TestRealChildFailureRestoresOriginalBytes/exit','TestRealChildFailureRestoresOriginalBytes/hang')
+          $negative = @($lines | Where-Object { $_ -match '^\s*--- (?:FAIL|SKIP):' })
+          if ($actual.Count -ne $expected.Count -or (Compare-Object -CaseSensitive ($actual | Sort-Object) ($expected | Sort-Object)) -or
+              $subtests.Count -ne $expectedSub.Count -or (Compare-Object -CaseSensitive ($subtests | Sort-Object) ($expectedSub | Sort-Object)) -or $negative.Count) {
+            throw 'Unexpected native test roster or skip/failure'
+          }
+          [ordered]@{Expected=$expected; Actual=$actual; Subtests=$subtests; Pass=$true; LogSHA256=(Get-FileHash $log).Hash.ToLowerInvariant()} |
+            ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $ev 'native-tests.json')
+          $exe = Join-Path $dist 'PixelDuet.exe'
+          $zip = Join-Path $dist 'Pixel-Duet-Windows-x64.zip'
+          $exeInfo = Get-Item -LiteralPath $exe
+          $exeSha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $z = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $names = @($z.Entries | ForEach-Object FullName)
+            $want = @('PixelDuet.exe','install.cmd','recover.cmd','LICENSE','README.md')
+            if ($names.Count -ne $want.Count -or (Compare-Object -CaseSensitive ($names | Sort-Object) ($want | Sort-Object))) { throw 'Windows ZIP roster mismatch' }
+            $entry = $z.GetEntry('PixelDuet.exe')
+            $stream = $entry.Open()
+            try { $packedSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+            finally { $stream.Dispose() }
+            if ($entry.Length -ne $exeInfo.Length -or $packedSha -ne $exeSha) { throw 'Packed executable differs' }
+          } finally { $z.Dispose() }
+          $files = @($exe,$zip,(Join-Path $env:GITHUB_WORKSPACE 'Windows/art/atlas.bin'),(Join-Path $env:GITHUB_WORKSPACE 'Windows/art/catalog.json')) |
+            ForEach-Object { [ordered]@{Name=[IO.Path]::GetFileName($_);Bytes=(Get-Item -LiteralPath $_).Length;SHA256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()} }
+          [ordered]@{Files=@($files); ZipEntries=$names; PackedExecutableSHA256=$packedSha; Scope='Native tested candidate; no installer run, production signature or release'} |
+            ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $ev 'build.json')
+      - name: Owned native desktop smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dist = Join-Path $env:RUNNER_TEMP 'pixelduet-windows-candidate'
+          $ev = Join-Path $env:RUNNER_TEMP 'pixelduet-windows-evidence'
+          $legacy = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+          if (!(Test-Path -LiteralPath $legacy -PathType Leaf)) { throw 'Windows PowerShell desktop smoke host missing' }
+          & $legacy -NoProfile -NonInteractive -File .\Windows\tools\desktop-smoke.ps1 -Exe (Join-Path $dist 'PixelDuet.exe') -Evidence (Join-Path $ev 'desktop')
+          if ($LASTEXITCODE -ne 0) { throw 'Native desktop smoke failed' }
+          $r = Get-Content -LiteralPath (Join-Path $ev 'desktop/result.json') -Raw | ConvertFrom-Json
+          $exeSha = (Get-FileHash -LiteralPath (Join-Path $dist 'PixelDuet.exe') -Algorithm SHA256).Hash
+          if ($r.Pass -isnot [bool] -or $r.Pass -ne $true -or $r.ExecutableSHA256 -cne $exeSha) { throw 'Native desktop receipt mismatch' }
+          foreach ($name in @('vitals.png','orange.png','cat.png','orange-click.png')) {
+            if ((Get-Item -LiteralPath (Join-Path $ev "desktop/$name")).Length -le 0) { throw 'Missing native image' }
+          }
+      - name: Upload scoped Windows evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-native-evidence
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pixelduet-windows-evidence/checkout.json
+            ${{ runner.temp }}/pixelduet-windows-evidence/source-tree.txt
+            ${{ runner.temp }}/pixelduet-windows-evidence/toolchain.json
+            ${{ runner.temp }}/pixelduet-windows-evidence/build-console.log
+            ${{ runner.temp }}/pixelduet-windows-evidence/native-tests.json
+            ${{ runner.temp }}/pixelduet-windows-evidence/build.json
+            ${{ runner.temp }}/pixelduet-windows-evidence/desktop/result.json
+            ${{ runner.temp }}/pixelduet-windows-evidence/desktop/failure.json
+            ${{ runner.temp }}/pixelduet-windows-evidence/desktop/vitals.png
+            ${{ runner.temp }}/pixelduet-windows-evidence/desktop/orange.png
+            ${{ runner.temp }}/pixelduet-windows-evidence/desktop/cat.png
+            ${{ runner.temp }}/pixelduet-windows-evidence/desktop/orange-click.png
+            ${{ runner.temp }}/pixelduet-windows-candidate/PixelDuet.exe
+            ${{ runner.temp }}/pixelduet-windows-candidate/Pixel-Duet-Windows-x64.zip
