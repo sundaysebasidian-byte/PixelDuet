@@ -1,0 +1,91 @@
+name: PixelDuet exact same-source RC1 runtime evidence
+on:
+  push:
+    branches: [qa/pixelduet-rc1-runtime-proof-1230]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  owned-windows-runtime-proof:
+    if: github.repository == 'sundaysebasidian-byte/PixelDuet' && github.ref == 'refs/heads/qa/pixelduet-rc1-runtime-proof-1230' && github.run_attempt == 1 && github.event.created == true && github.event.forced == false && github.event.deleted == false
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '18206446490'
+          run-id: '52667338706'
+          repository: sundaysebasidian-byte/PixelDuet
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/rc1-runtime-stable-official
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '18207120946'
+          run-id: '52668702875'
+          repository: sundaysebasidian-byte/PixelDuet
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/rc1-runtime-preview-official
+          merge-multiple: true
+      - name: Exact Git-object QA bytes and already-built official executable admission
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $archive=Join-Path $env:RUNNER_TEMP 'rc1-runtime-qa-raw.zip'
+          $raw=Join-Path $env:RUNNER_TEMP 'rc1-runtime-qa-raw'
+          if((Test-Path -LiteralPath $archive)-or(Test-Path -LiteralPath $raw)){throw 'Fresh owned source root required'}
+          git -C $env:GITHUB_WORKSPACE archive --format=zip --output=$archive HEAD .qa/pixelduet-rc1-runtime
+          if($LASTEXITCODE-ne0){throw 'Git-object raw archive failed'}
+          Expand-Archive -LiteralPath $archive -DestinationPath $raw
+          $qa=Join-Path $raw '.qa/pixelduet-rc1-runtime'
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop | Where-Object {$_.Source -notmatch '[\\/]WindowsApps[\\/]'} | Select-Object -First 1
+          if(!$py){throw 'Real Python required'}
+          & $py.Source -B (Join-Path $qa 'prepare.py') --checkout $env:GITHUB_WORKSPACE --stable (Join-Path $env:RUNNER_TEMP 'rc1-runtime-stable-official') --preview (Join-Path $env:RUNNER_TEMP 'rc1-runtime-preview-official') --output (Join-Path $env:RUNNER_TEMP 'rc1-runtime-input')
+          if($LASTEXITCODE-ne0){throw 'Exact prior artifact/source projection failed before launch'}
+      - name: Admit actual counter and full-pixel pair then one six-run native matrix
+        shell: pwsh
+        timeout-minutes: 13
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'rc1-runtime-qa-raw/.qa/pixelduet-rc1-runtime'
+          $inputRoot=Join-Path $env:RUNNER_TEMP 'rc1-runtime-input'
+          $binding=Join-Path $inputRoot 'input-binding.json'
+          $legacy=Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe'
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop | Where-Object {$_.Source -notmatch '[\\/]WindowsApps[\\/]'} | Select-Object -First 1
+          if(!$py-or!(Test-Path -LiteralPath $legacy -PathType Leaf)){throw 'Actual native PS5.1/Python unavailable'}
+          & $legacy -NoProfile -NonInteractive -File (Join-Path $qa 'measure.ps1') -Baseline (Join-Path $inputRoot 'stable/PixelDuet.exe') -BaselineSHA256 '39d9df2a6ecd0ce7294e901e0d86764721acfc87a9b6e92b387ae4dffbbc6c5a' -Candidate (Join-Path $inputRoot 'preview/PixelDuet.exe') -Binding $binding -Python $py.Source -Evidence (Join-Path $env:RUNNER_TEMP 'rc1-runtime-evidence') -AuthorizedContractSHA256 'e7d9d533460d50712ee10a086f85302b0e051f692bddac00121b6661d84c1c1d'
+          if($LASTEXITCODE-ne0){throw 'Actual scoped diagnostic/performance gate HOLD; preserve raw'}
+      - name: Retain actual evidence (never preferences or release package)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-rc1-runtime-actual-NOT-RELEASE
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/rc1-runtime-qa-raw/.qa/pixelduet-rc1-runtime/contract.json
+            ${{ runner.temp }}/rc1-runtime-qa-raw/.qa/pixelduet-rc1-runtime/expected-inputs.json
+            ${{ runner.temp }}/rc1-runtime-input/input-binding.json
+            ${{ runner.temp }}/rc1-runtime-input/atlas.bin
+            ${{ runner.temp }}/rc1-runtime-input/catalog.json
+            ${{ runner.temp }}/rc1-runtime-evidence/hosted-start.json
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic-review.json
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix.json
+            ${{ runner.temp }}/rc1-runtime-evidence/qualification.json
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/run*.json
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/counter-brackets.*
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/active/phase.json
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/active/journal.jsonl
+            ${{ runner.temp }}/rc1-runtime-evidence/diagnostic/run-*/active/slot-*-frame*.png
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/run*.json
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/counter-brackets.*
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/idle/phase.json
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/idle/journal.jsonl
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/idle/idle-*.png
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/active/phase.json
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/active/journal.jsonl
+            ${{ runner.temp }}/rc1-runtime-evidence/matrix/run-*/active/slot-*-frame*.png

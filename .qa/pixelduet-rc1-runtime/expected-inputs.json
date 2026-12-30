@@ -1,0 +1,132 @@
+{
+  "schema": "pixelduet-rc1-prior-actual-artifact-byte-pins-v1",
+  "contractSHA256": "e7d9d533460d50712ee10a086f85302b0e051f692bddac00121b6661d84c1c1d",
+  "qaNames": [
+    "contract.json",
+    "expected-inputs.json",
+    "measure.ps1",
+    "native.cs",
+    "oracle.py",
+    "owned-memory-accounting.cs",
+    "prepare.py",
+    "review.py"
+  ],
+  "stable": {
+    "artifact": 18206446490,
+    "run": 52667338706,
+    "outerArchiveSHA256": "8831b5ac2bb4b1b655251b73db54ece7a0d974058c5658518b8ede2a887a148a",
+    "originalTerminal": "STATIC_ONLY_HOLD",
+    "exeSHA256": "39d9df2a6ecd0ce7294e901e0d86764721acfc87a9b6e92b387ae4dffbbc6c5a",
+    "exeBytes": 7397376,
+    "embedded": {
+      "atlas.bin": {
+        "bytes": 176726,
+        "sha256": "8e49dbf60b09a9c7bffb70da7ca86c411a5c06ecd971f492efa958ba954e025d",
+        "offset": 6903273
+      },
+      "catalog.json": {
+        "bytes": 22279,
+        "sha256": "ee19bc16374f8c3875aa40e2f8abc1fbbbd385f8e1712370453f0de70874a37f",
+        "offset": 6880994
+      }
+    },
+    "innerNames": [
+      "PixelDuet.exe",
+      "install.cmd",
+      "recover.cmd",
+      "LICENSE",
+      "README.md"
+    ],
+    "members": {
+      "scope.json": {
+        "bytes": 435,
+        "sha256": "3ab72b0d09ab39d293af83ecca7cab50335cd78672927bac19f439b72407c274"
+      },
+      "raw-source-pins.json": {
+        "bytes": 13077,
+        "sha256": "8d4bcf838c082def55f9997afaed1abdbdfe90c7f773d9fbdb9bfc2b94ddab9f"
+      },
+      "terminal.json": {
+        "bytes": 184,
+        "sha256": "305b55363144a6731268de1405e4b521560aabff014f9fe6043fa948f8b2e4e8"
+      },
+      "stable/official-download.json": {
+        "bytes": 201,
+        "sha256": "fbd52c1ecec71807b437222d013ad4bf2645f9c14385522c25dd37431933973d"
+      },
+      "stable/toolchain.json": {
+        "bytes": 924,
+        "sha256": "68f96e1c68142ee601c46cf9fa8e4f616795bf3f47914a681c20fa3856f15f3a"
+      },
+      "stable/build-console.log": {
+        "bytes": 5954,
+        "sha256": "ca8e565a5410fbf939ff89031698ce27bae1a5bdb2327b7696065c7b08c183b1"
+      },
+      "stable/dist/Pixel-Duet-Windows-x64.zip": {
+        "bytes": 3275176,
+        "sha256": "eddbef4f30634fb2167e9bb422d944d411507c66693dbd7bff3334c3b8fd16b2"
+      }
+    }
+  },
+  "preview": {
+    "artifact": 18207120946,
+    "run": 52668702875,
+    "outerArchiveSHA256": "ddab4353bb9e82b7ffd8b44f20b9edbe6e957cd9a04e2783546cd4b9e73e3b2a",
+    "originalTerminal": "PREVIEW_BUILD_ONLY_COMPLETE",
+    "exeSHA256": "238fcb042524c7f591c5e790b18f977483d0fdc1c62755c773c80a159c870a55",
+    "exeBytes": 7509504,
+    "embedded": {
+      "atlas.bin": {
+        "bytes": 176726,
+        "sha256": "8e49dbf60b09a9c7bffb70da7ca86c411a5c06ecd971f492efa958ba954e025d",
+        "offset": 6939913
+      },
+      "catalog.json": {
+        "bytes": 22279,
+        "sha256": "ee19bc16374f8c3875aa40e2f8abc1fbbbd385f8e1712370453f0de70874a37f",
+        "offset": 6917634
+      }
+    },
+    "innerNames": [
+      "PixelDuet.exe",
+      "install.cmd",
+      "recover.cmd",
+      "LICENSE",
+      "README.md"
+    ],
+    "members": {
+      "scope.json": {
+        "bytes": 435,
+        "sha256": "11cc0708a698e73b49adecc7f638d4fa969514dcac1382a8856f13de59338350"
+      },
+      "raw-source-pins.json": {
+        "bytes": 13077,
+        "sha256": "8d4bcf838c082def55f9997afaed1abdbdfe90c7f773d9fbdb9bfc2b94ddab9f"
+      },
+      "terminal.json": {
+        "bytes": 216,
+        "sha256": "56c1f758eb63c5f5a65c27ebfaf319c6366aa2bf40eb169a0d4e5f1422171c4f"
+      },
+      "preview/official-download.json": {
+        "bytes": 202,
+        "sha256": "142fb2b20882530fca05299183c99ad6bff58b322df66adc7727917c985c9042"
+      },
+      "preview/toolchain.json": {
+        "bytes": 957,
+        "sha256": "0561e68a8ffd1d1127fb744140fb9a1565db9965ae6d51646fca15f09a720692"
+      },
+      "preview/build-console.log": {
+        "bytes": 1771,
+        "sha256": "a8ce833da55423601dc870f7717e058a0be33a80b481472cfee00a763b7656ae"
+      },
+      "preview/verified-build.json": {
+        "bytes": 4972,
+        "sha256": "6217aa2f6c395dc72c656e44dae18d630a58dd09145ccd080ae24aa664bd83c9"
+      },
+      "preview/dist/Pixel-Duet-Windows-x64.zip": {
+        "bytes": 3351947,
+        "sha256": "33edd2a42fdced5df846b68bb7a658c28153c2964569df2c5f7af9cfa5a75f12"
+      }
+    }
+  }
+}
