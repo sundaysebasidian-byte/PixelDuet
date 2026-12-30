@@ -1,0 +1,63 @@
+name: PixelDuet stable quiet timer scoped native proof
+on:
+  push:
+    branches: [qa/pixelduet-quiet-timer-stable-v3-1230]
+permissions:
+  contents: read
+jobs:
+  owned-windows-quiet-timer:
+    if: github.repository == 'sundaysebasidian-byte/PixelDuet' && github.ref == 'refs/heads/qa/pixelduet-quiet-timer-stable-v3-1230' && github.run_attempt == 1 && github.event.created == true && github.event.forced == false && github.event.deleted == false
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact binary Git-object stable source admission
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $raw=Join-Path $env:RUNNER_TEMP 'pixelduet-quiet-proof-qa'
+          $bootstrap=Join-Path $env:RUNNER_TEMP 'pixelduet-quiet-proof-bootstrap.py'
+          if((Test-Path $raw)-or(Test-Path $bootstrap)){throw 'Fresh owned source root required'}
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop | Where-Object {$_.Source -notmatch '[\/]WindowsApps[\/]'} | Select-Object -First 1
+          if(!$py){throw 'Actual Python required'}
+          $code=@'
+          from pathlib import Path
+          import hashlib,json,subprocess,sys,os
+          pins=[{'name': 'expected.json', 'bytes': 37765, 'sha256': 'f744d9b799fbf039d2119ab5e5305c9adc34799361bdea477c09cf98ebce097d', 'git': '39e0ceab2d2e9112aa069607c108b63b2ce3962f'}, {'name': 'prepare.py', 'bytes': 3459, 'sha256': 'ebfe4c62620e5b77e29035a169dfbf4f16444b78c54a7ce3c5f3ec4e5be35c9e', 'git': 'b5ff4f9ff64ed585736eae15418a4e37c7aa3169'}, {'name': 'quiet_native_windows_test.go', 'bytes': 14588, 'sha256': 'f79cafae96c0ff1f3015cc20eabf5d8a06fba9dc350e22c1e9efd20d8dc5f13c', 'git': '63333b78880187f252de59b43b89d82de6a36336'}, {'name': 'review.py', 'bytes': 7811, 'sha256': '95438accf571fec9bdc338366a0c3da4099c437343171c59425e856882101770', 'git': 'bcd6ae398093bdcdcf12cb404bbbc99d04108460'}, {'name': 'run.ps1', 'bytes': 6636, 'sha256': 'f44c6d233ad085953692fb7839d77dffda6909d3976394473264bbad5cb4ee83', 'git': '7f5b6db4bae5ca5b64d2e41aacbfcf8f02dd5c8d'}]
+          repo=Path(sys.argv[1]);root=Path(sys.argv[2]);root.mkdir(exist_ok=False)
+          def git(*a):return subprocess.check_output(['git','-C',str(repo),*a])
+          head=git('rev-parse','HEAD').decode().strip()
+          if head!=os.environ['GITHUB_SHA']:raise ValueError('exact checkout')
+          for pin in pins:
+           name=pin['name'];assert Path(name).name==name and name not in ('.','..')
+           h=git('rev-parse','HEAD:.qa/pixelduet-quiet-timer/'+name).decode().strip()
+           b=git('cat-file','blob',h)
+           if h!=pin['git'] or len(b)!=pin['bytes'] or hashlib.sha256(b).hexdigest()!=pin['sha256'] or hashlib.sha1(b'blob '+str(len(b)).encode()+bytes([0])+b).hexdigest()!=h:raise ValueError('exact QA blob mismatch '+name)
+           with (root/name).open('xb') as f:f.write(b)
+           if (root/name).read_bytes()!=b:raise ValueError('binary QA readback')
+          with (root/'transport.json').open('x',encoding='utf-8') as f:json.dump({'head':head,'rows':pins,'normalization':False,'actualBinaryReadback':True},f,indent=2)
+          '@
+          [IO.File]::WriteAllText($bootstrap,$code,[Text.UTF8Encoding]::new($false))
+          & $py.Source -B $bootstrap $env:GITHUB_WORKSPACE $raw
+          if($LASTEXITCODE-ne0){throw 'Exact binary source admission failed'}
+      - name: Stable same-source old and new ordinary build plus owned native wake proof
+        shell: pwsh
+        timeout-minutes: 13
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-quiet-proof-qa'
+          & (Join-Path $qa 'run.ps1') -Repo $env:GITHUB_WORKSPACE -QA $qa
+          if($LASTEXITCODE-ne0){throw 'Stable scoped native proof HOLD'}
+      - name: Retain raw evidence (no app preferences or release binary)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-stable-quiet-timer-actual-NOT-RELEASE
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/pixelduet-quiet-proof-qa/transport.json
+            ${{ runner.temp }}/pixelduet-quiet-proof-evidence/**
