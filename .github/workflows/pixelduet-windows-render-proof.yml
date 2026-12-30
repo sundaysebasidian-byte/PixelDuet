@@ -1,0 +1,48 @@
+name: PixelDuet Windows exact render and paired native proof (not release)
+on:
+  push:
+    branches: [qa/pixelduet-windows-render-1231]
+permissions:
+  contents: read
+jobs:
+  windows-native:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact binary Git-object QA bootstrap
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $code=@'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          rows=[['.qa/pixelduet-integrated-proof/contract.json', '78d419bf1a1c32db327ee28e5dfc14a64f92937dff7f112c852b094fc0b899a3', '37322334ce1c26339b10ef8a78e0c3c3a6a8cb6b', 56330], ['.qa/pixelduet-integrated-proof/measure.ps1', '4631d247ecaa622b2cbe3517e1293a24295d49808cc6bc9be34290644d7ea706', 'b6784214232d932e67e6b14c2c1c49a1e11b01e1', 23822], ['.qa/pixelduet-integrated-proof/native.cs', 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c', '3af47700318e36ec52678bdbcbe4cf4e1dd8d234', 15909], ['.qa/pixelduet-integrated-proof/oracle.py', 'cba8e532629db2654e6d64f209b75bdefa984c002c3239d0758b1485f34934f1', '0e34c782e21a130d6a775c1571fd72241d4be6a5', 4755], ['.qa/pixelduet-integrated-proof/owned-memory-accounting.cs', '419f2f6f8ec6a2eccaff80841cc4746622997a0429288d838719f267639c43f7', '5ff3ecded27e04876510805950b051ce6df73239', 9115], ['.qa/pixelduet-integrated-proof/prepare.py', '852cc56c1c85dae3f2d85cf1da0b284bc98ddefca5605e914fd5c11455468ef6', '2dca721b511532ceb4146133d14b4fb35d89d407', 3810], ['.qa/pixelduet-integrated-proof/review.py', '3b87ae574a35cd786705ab40787d39d4b104207f37c22aa8690214ae21babb07', 'cd6f06af2e82d0a778c3cdf731428f4873818a3e', 26107], ['.qa/pixelduet-integrated-proof/run.ps1', 'ac33e01338a1e37f5a3ca3e7b0925eb71ccd9f24369941d69e357713c4a2f22b', 'df4cf5db8a1a2f18e87b15b85b26626e8da84d86', 12059], ['.qa/pixelduet-integrated-proof/render_probe_windows_test.go', '7ac751eca86c2d3f4cba05ae6fdfb3e11878b880f326a7ad7914f4ef5d97a68d', '3c996073b60282f7521c77adc779c3f37f08aae3', 6652], ['.qa/pixelduet-integrated-proof/render_review.py', 'f80702e98e7a1e25ab9b12c501fc7c17d2f6fa07789073c9f732b1132abb3205', 'dcfc94275aacbec115efc987563449fe01931c8e', 4916]]
+          repo=Path(os.environ['GITHUB_WORKSPACE'])
+          dest=Path(os.environ['RUNNER_TEMP'])/'pixelduet-integrated-qa-raw'
+          dest.mkdir(exist_ok=False)
+          for path,sha,oid,size in rows:
+           data=subprocess.check_output(['git','-C',str(repo),'cat-file','blob',os.environ['GITHUB_SHA']+':'+path])
+           assert len(data)==size and hashlib.sha256(data).hexdigest()==sha and hashlib.sha1(b'blob '+str(size).encode()+bytes([0])+data).hexdigest()==oid,path
+           with (dest/Path(path).name).open('xb') as f:f.write(data)
+          assert len(list(dest.iterdir()))==len(rows)
+          print("Exact raw binary QA source:",len(rows),"leaves")
+          '@
+          $code | python -B -
+          if($LASTEXITCODE-ne0){throw 'Exact raw QA projection failed'}
+      - name: Exact stable builds, ordinary tests, actual owned render and full paired app evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-integrated-qa-raw'
+          & (Join-Path $qa 'run.ps1') -Repo $env:GITHUB_WORKSPACE -QA $qa
+      - name: Upload all actual raw evidence even on hold
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-windows-render-actual
+          if-no-files-found: error
+          path: ${{ runner.temp }}/pixelduet-integrated-proof-evidence
