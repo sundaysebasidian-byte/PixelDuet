@@ -18,8 +18,8 @@ import (
 	"time"
 )
 
-const version = "0.1.1"
-const currentBuild = 2
+const version = "0.1.2"
+const currentBuild = 3
 const repo = "https://github.com/sundaysebasidian-byte/PixelDuet"
 const channel = "https://raw.githubusercontent.com/sundaysebasidian-byte/PixelDuet/trunk/updates/windows-stable.json"
 
