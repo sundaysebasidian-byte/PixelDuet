@@ -1,0 +1,84 @@
+name: PixelDuet Windows 0.1.2 exact original signed compatibility
+on:
+  push:
+    branches: [qa/pixelduet-windows-012-ota-1231]
+permissions:
+  contents: read
+jobs:
+  windows-compatibility:
+    if: github.repository == 'sundaysebasidian-byte/PixelDuet' && github.ref == 'refs/heads/qa/pixelduet-windows-012-ota-1231' && github.run_attempt == 1 && github.event.created == true && github.event.forced == false && github.event.deleted == false
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact binary Git-object QA bootstrap and AST preflight
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $code=@'
+          import hashlib,os,subprocess
+          from pathlib import Path
+          rows=[['.qa/pixelduet-windows-012-ota/binding.json', '53b2ce1683fbb8a2ce4b7046aff14abac684984ce98e036d5b5696388e59f3be', 'ce8a4b72bf1acee0f107cc3221e6b4505c5026c2', 26743], ['.qa/pixelduet-windows-012-ota/intake.py', 'a0d86c431184ae3fa9db0f9b06fc6222a556a4058ab96d54d87fea79e84d829a', '02b6eabd003dbc11bcf4ae9e1ce66e5c9316c8f8', 3353], ['.qa/pixelduet-windows-012-ota/review.py', 'f69a6a8d86bebcda72d1e91932042626145ec8cda9c0d0b6683996ed679b4dd4', 'd473cc39551bc67e87890584677e38a06d87feb1', 10654], ['.qa/pixelduet-windows-012-ota/native.cs', 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c', '3af47700318e36ec52678bdbcbe4cf4e1dd8d234', 15909], ['.qa/pixelduet-windows-012-ota/oracle.py', 'cba8e532629db2654e6d64f209b75bdefa984c002c3239d0758b1485f34934f1', '0e34c782e21a130d6a775c1571fd72241d4be6a5', 4755], ['.qa/pixelduet-windows-012-ota/ota-controller.ps1', 'f77442772fee5bca963caa1bf76830a155284f7a811a59014ca14ed65af4e1ef', '06849dcae8ac6158f1e101c3ddcf3f42c2a65d69', 20515], ['.qa/pixelduet-windows-012-ota/windows-012-signed.json', '9a518b765e21e0bbb62c6eefab0ffa975e1d73813ed8acff9c96143c6535d424', '8d77d7b098497d2130b965f8d3cf6966443b6498', 753], ['.qa/pixelduet-windows-012-ota/build.ps1', '077e934dae60fb41b0c2e7a87257b56398d37b703060ad80c91f321a54e000bf', 'da52c9ca02214bdd3075634d9d1f48b67fcd9e17', 5162], ['.qa/pixelduet-windows-012-ota/semantic_native_windows_test.go', '8f4c740f9b0d23721ba981f5233f90dee1d0367cd7e86b6ceff669c7715016e3', 'a5c6b35f953923e647e45d42da756d3f9a9c841e', 21733]]
+          repo=Path(os.environ['GITHUB_WORKSPACE'])
+          dest=Path(os.environ['RUNNER_TEMP'])/'pixelduet-012-ota-raw'
+          dest.mkdir(exist_ok=False)
+          for path,sha,oid,size in rows:
+           data=subprocess.check_output(['git','-C',str(repo),'cat-file','blob',os.environ['GITHUB_SHA']+':'+path])
+           assert len(data)==size and hashlib.sha256(data).hexdigest()==sha and hashlib.sha1(b'blob '+str(size).encode()+bytes([0])+data).hexdigest()==oid,path
+           with (dest/Path(path).name).open('xb') as f:f.write(data)
+          assert len(list(dest.iterdir()))==len(rows)
+          print('Exact binary QA:',len(rows),'leaves')
+          '@
+          $code | python -B -
+          if($LASTEXITCODE-ne0){throw 'Raw Git QA projection'}
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-raw'
+          foreach($name in 'ota-controller.ps1','build.ps1') {
+            $tokens=$null;$errors=$null
+            $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $qa $name),[ref]$tokens,[ref]$errors)
+            if($errors.Count-ne0){$errors|Format-List;throw 'PowerShell AST preflight'}
+          }
+      - name: Exact old release and product source intake
+        shell: pwsh
+        run: |
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-raw'
+          $w=Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-input'
+          python -B (Join-Path $qa 'intake.py') $qa $w
+          if($LASTEXITCODE-ne0){throw 'Exact official source/old input intake'}
+      - name: Stable build byte parity, complete ordinary tests and native motion/semantic proof
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          & (Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-raw/build.ps1') -Work (Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-input') -QA (Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-raw')
+      - name: Actual original signed OTA and recovery, fresh install and 64 owned relative clicks
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-raw'
+          $w=Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-input'
+          $e=Join-Path $env:RUNNER_TEMP 'pixelduet-012-ota-evidence'
+          try {
+            & (Join-Path $qa 'ota-controller.ps1') -OldExe (Join-Path $w 'old.exe') -NewExe (Join-Path $w 'candidate.exe') -Envelope (Join-Path $qa 'windows-012-signed.json') -NativeCS (Join-Path $qa 'native.cs') -Binding (Join-Path $qa 'binding.json') -Evidence $e
+          } finally {
+            if(Test-Path $e) { Copy-Item -LiteralPath (Join-Path $w 'build-evidence/semantic-native.json'),(Join-Path $w 'build-evidence/semantic-native.log'),(Join-Path $w 'build-evidence/ordinary.jsonl'),(Join-Path $w 'build-evidence/build-and-semantic.json'),(Join-Path $w 'build-evidence/toolchain.json') -Destination $e }
+          }
+          python -B (Join-Path $qa 'review.py') $e $w (Join-Path $qa 'binding.json')
+          if($LASTEXITCODE-ne0){throw 'Strict scoped actual compatibility/functional reviewer HOLD'}
+      - name: Retain actual original receipts and visuals even on HOLD
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-windows-012-ota-actual
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/pixelduet-012-ota-evidence
+            ${{ runner.temp }}/pixelduet-012-ota-input/input-receipt.json
+            ${{ runner.temp }}/pixelduet-012-ota-input/atlas.bin
+            ${{ runner.temp }}/pixelduet-012-ota-input/catalog.json
+            ${{ runner.temp }}/pixelduet-012-ota-input/build-evidence
+            ${{ runner.temp }}/pixelduet-012-ota-raw/binding.json
+            ${{ runner.temp }}/pixelduet-012-ota-raw/windows-012-signed.json
+            !${{ runner.temp }}/pixelduet-012-ota-evidence/portable-qa.exe
