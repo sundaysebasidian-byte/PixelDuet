@@ -53,6 +53,8 @@ var rate uintptr
 var quietParked bool
 var autoRestMS uintptr
 var autoRestCooldown float64
+var reducedBeatMS uintptr
+var reducedBeatLeft float64
 var menuOpen bool
 
 func loadPrefs() {
@@ -192,7 +194,13 @@ func canParkRest() bool {
 		hot < 0 && !drag
 }
 
-func canParkQuiet() bool { return canParkRest() && scene.quietParkable() }
+func canParkPinnedRest() bool {
+	return pinnedRestAllowed(suspended, hidden, pinned, cardUp, down, drag, menuOpen)
+}
+
+func canParkQuiet() bool {
+	return (canParkRest() || canParkPinnedRest()) && scene.quietParkable()
+}
 
 // Account for one armed, physically stationary rest interval before a
 // display/motion policy change; never apply its elapsed time to a new beat.
@@ -203,6 +211,19 @@ func settleAutoplayRest(now time.Time) bool {
 	scene.finishAutoplayRest(now.Sub(lastTick).Seconds(), autoRestMS, autoRestCooldown)
 	autoRestMS = 0
 	autoRestCooldown = 0
+	lastTick = now
+	return true
+}
+
+// Rebase the previously armed static reduced-motion action before any new
+// model policy or input. A canceled/replaced beat never inherits old time.
+func settleReducedBeat(now time.Time) bool {
+	if reducedBeatMS == 0 {
+		return false
+	}
+	scene.finishReducedBeat(now.Sub(lastTick).Seconds(), reducedBeatMS, reducedBeatLeft)
+	reducedBeatMS = 0
+	reducedBeatLeft = 0
 	lastTick = now
 	return true
 }
@@ -218,7 +239,9 @@ func wakeQuietTimer() {
 func tick() {
 	now := time.Now()
 	dt := now.Sub(lastTick).Seconds()
-	if settleAutoplayRest(now) || (quietParked && !canParkQuiet()) {
+	settledAuto := settleAutoplayRest(now)
+	settledReduced := settleReducedBeat(now)
+	if settledAuto || settledReduced || (quietParked && !canParkQuiet()) {
 		dt = 0
 	}
 	lastTick = now
@@ -226,6 +249,8 @@ func tick() {
 		quietParked = false
 		autoRestMS = 0
 		autoRestCooldown = 0
+		reducedBeatMS = 0
+		reducedBeatLeft = 0
 		if rate != 0 {
 			call(u, "KillTimer", ctl, 1)
 			rate = 0
@@ -275,7 +300,7 @@ func tick() {
 	if hot >= 0 && !cardUp && down < 0 && now.Sub(hoverSince) >= 350*time.Millisecond {
 		showCard(hot)
 	}
-	hz := uintptr(160)
+	hz := uintptr(pinnedPollMS)
 	if hidden {
 		hz = 1000
 	} else if down >= 0 || scene.run || math.Abs(scene.Pets[0].VY)+math.Abs(scene.Pets[1].VY)+math.Abs(scene.Pets[0].VX)+math.Abs(scene.Pets[1].VX) > 2 {
@@ -291,6 +316,8 @@ func tick() {
 	}
 	park := false
 	autoPark := false
+	reducedPark := false
+	pinnedPark := false
 	if hz == quietPollMS && !sampled && canParkRest() {
 		if scene.quietParkable() {
 			hz = quietVitalsMS(time.Now(), lastVitals, vit.CPU)
@@ -300,14 +327,47 @@ func tick() {
 			park = hz > quietPollMS
 			autoPark = park
 		}
+	} else if hz == pinnedPollMS && !sampled && canParkPinnedRest() {
+		deadline := pinnedVitalsMS(time.Now(), lastVitals, vit.CPU)
+		if scene.quietParkable() && deadline > pinnedPollMS {
+			hz = deadline
+			park = true
+			pinnedPark = true
+		} else if scene.autoplayRestParkable() {
+			// The old coalescer retains its >250ms admission bound and
+			// the last ordinary model tick before the next animation.
+			sleep := min(deadline, autoplayRestMS(scene.cooldown))
+			if sleep > quietPollMS {
+				hz = sleep
+				park = true
+				pinnedPark = true
+				autoPark = true
+			}
+		}
+	} else if hz == 100 && !sampled && canParkRest() && !menuOpen && scene.reducedBeatParkable() {
+		// Keep the existing vitals deadline; short deadlines use the
+		// original reduced-motion timer, not the 250 ms rest fallback.
+		limit := quietVitalsMS(time.Now(), lastVitals, vit.CPU) / 100 * 100
+		sleep := min(limit, reducedBeatDelayMS(scene.left))
+		if sleep > quietPollMS {
+			hz = sleep
+			park = true
+			reducedPark = true
+		}
 	}
 	if rate != hz {
 		if quietParked || park {
 			// Preserve the known prior timer on a failed rearm, with an
 			// ordinary fallback. External wakes can then safely retry.
 			if call(u, "SetTimer", ctl, 1, hz, 0) == 0 {
-				if hz != quietPollMS && call(u, "SetTimer", ctl, 1, quietPollMS, 0) != 0 {
-					rate = quietPollMS
+				fallback := uintptr(quietPollMS)
+				if reducedPark {
+					fallback = 100
+				} else if pinnedPark {
+					fallback = pinnedPollMS
+				}
+				if hz != fallback && call(u, "SetTimer", ctl, 1, fallback, 0) != 0 {
+					rate = fallback
 					quietParked = false
 				}
 				return
@@ -321,6 +381,10 @@ func tick() {
 	if autoPark {
 		autoRestMS = hz
 		autoRestCooldown = scene.cooldown
+	}
+	if reducedPark {
+		reducedBeatMS = hz
+		reducedBeatLeft = scene.left
 	}
 }
 func dragMove(i int, p point) {
@@ -388,6 +452,8 @@ func recoverInput() {
 	// elapsed time while Windows was suspended.
 	autoRestMS = 0
 	autoRestCooldown = 0
+	reducedBeatMS = 0
+	reducedBeatLeft = 0
 	if down >= 0 {
 		endDrag(down, false)
 	}
@@ -420,7 +486,7 @@ func removeTray() {
 func askMenu(i int) {
 	wasMenuOpen := menuOpen
 	menuOpen = true
-	if autoRestMS != 0 {
+	if autoRestMS != 0 || reducedBeatMS != 0 || (quietParked && pinned && cardUp) {
 		tick()
 	}
 	if down >= 0 {
@@ -565,7 +631,12 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 					leaveAt = time.Time{}
 				}
 				track(h)
-				wakeQuietTimer()
+				// A pinned card neither follows this hover nor closes on
+				// leave. Avoid waking a stationary epoch for every mouse
+				// move, while actual down, drag, menu and display still wake.
+				if !(quietParked && canParkPinnedRest() && (scene.quietParkable() || scene.autoplayRestParkable())) {
+					wakeQuietTimer()
+				}
 			}
 		} else if h == card {
 			leaveAt = time.Time{}
@@ -619,12 +690,18 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x02b1: // WTS_SESSION_LOCK / UNLOCK: drop transient capture, not preferences.
 		if h == ctl && (w == 7 || w == 8) {
+			if w == 7 {
+				settleReducedBeat(time.Now())
+			}
 			suspended = w == 7
 			recoverInput()
 		}
 		return 0
 	case 0x0218: // PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC.
 		if h == ctl && (w == 4 || w == 7 || w == 18) {
+			if w == 4 {
+				settleReducedBeat(time.Now())
+			}
 			suspended = w == 4
 			recoverInput()
 		}
@@ -648,7 +725,9 @@ func proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x1a, 0x7e, 0x2e0:
 		if ctl != 0 {
-			settleAutoplayRest(time.Now())
+			now := time.Now()
+			settleAutoplayRest(now)
+			settleReducedBeat(now)
 			systemMotion()
 			if card != 0 {
 				refreshCardMaterial()

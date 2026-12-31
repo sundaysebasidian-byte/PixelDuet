@@ -1,0 +1,63 @@
+name: PixelDuet pinned ordinary resource and scoped native profile
+on:
+  push:
+    branches: [qa/pixelduet-pinned-resource-profile-1231]
+permissions:
+  contents: read
+jobs:
+  owned-windows-pinned-profile:
+    if: github.repository == 'sundaysebasidian-byte/PixelDuet' && github.ref == 'refs/heads/qa/pixelduet-pinned-resource-profile-1231' && github.run_attempt == 1 && github.event.created == true && github.event.forced == false && github.event.deleted == false
+    runs-on: windows-2022
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact binary Git-object stable source admission
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $raw=Join-Path $env:RUNNER_TEMP 'pixelduet-pinned-proof-qa'
+          $bootstrap=Join-Path $env:RUNNER_TEMP 'pixelduet-pinned-proof-bootstrap.py'
+          if((Test-Path $raw)-or(Test-Path $bootstrap)){throw 'Fresh owned source root required'}
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop | Where-Object {$_.Source -notmatch '[\/]WindowsApps[\/]'} | Select-Object -First 1
+          if(!$py){throw 'Actual Python required'}
+          $code=@'
+          from pathlib import Path
+          import hashlib,json,subprocess,sys,os
+          pins=[{'name': 'application-resources.ps1', 'bytes': 14181, 'sha256': 'e9f31a2cfdb0e2bc630a76570d8765779e9507d950bf6625129616cd8776b239', 'git': 'b78e339e3fd20df20bc6cef7e286c6df59e0efbf'}, {'name': 'expected.json', 'bytes': 27000, 'sha256': '8ca0bc5bf6e975f655cda18ff7ee97d7936cb5b577f49671f290f743469b0af8', 'git': '1866faf81c125aff52550b190cb57ffd34cb5da5'}, {'name': 'native-redraw.cs', 'bytes': 1992, 'sha256': '3b762e69812bd899ca54905747e33bc40439f45916f17e5fff8d40ff2f654e9f', 'git': '6bd7df7e5ae836c01ee1d867590a78a6314f0823'}, {'name': 'native.cs', 'bytes': 15909, 'sha256': 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c', 'git': '3af47700318e36ec52678bdbcbe4cf4e1dd8d234'}, {'name': 'oracle.py', 'bytes': 4755, 'sha256': 'cba8e532629db2654e6d64f209b75bdefa984c002c3239d0758b1485f34934f1', 'git': '0e34c782e21a130d6a775c1571fd72241d4be6a5'}, {'name': 'owned-memory-accounting.cs', 'bytes': 9115, 'sha256': '419f2f6f8ec6a2eccaff80841cc4746622997a0429288d838719f267639c43f7', 'git': '5ff3ecded27e04876510805950b051ce6df73239'}, {'name': 'prepare.py', 'bytes': 3504, 'sha256': '04efce779b433ecd6ff3d2a76f50cc94eb384f259124e8bd58ee3508e9add3a5', 'git': '815f6e52f98700909a6f90b87f130388b6442995'}, {'name': 'profile_native_windows_test.go', 'bytes': 13569, 'sha256': '9a1a23d34fa43a3d2011d920cfd8f4842d86a2fd0803cac6b8468be78b602358', 'git': '438299812f73f917de9a0c7c4a5475bed9a46f39'}, {'name': 'reduced_native_windows_test.go', 'bytes': 20640, 'sha256': '1da73e3311dc4cbd6bb2400eebcb3f38c2afaad46b3ab50fed25d28e0393f7dd', 'git': 'e6aa835c6eeb2cb83ddacdb57b6534fea0451f3a'}, {'name': 'review.py', 'bytes': 15894, 'sha256': '138be45693ec4955cdd7cd16dce6ab4ed0e3c2dc40ab9a7d10f6922d76a12a3a', 'git': 'ca12e602e6a54b6ba185cebc530b1cd1cee92299'}, {'name': 'run.ps1', 'bytes': 9604, 'sha256': '73bfa117cd63d90c08af4a28c0ffe6cdea249ada45b2845c4b986c4f59a57b95', 'git': 'cab5b2b52fea0508aaaf2c7347b55be0a4664281'}]
+          repo=Path(sys.argv[1]);root=Path(sys.argv[2]);root.mkdir(exist_ok=False)
+          def git(*a):return subprocess.check_output(['git','-C',str(repo),*a])
+          head=git('rev-parse','HEAD').decode().strip()
+          if head!=os.environ['GITHUB_SHA']:raise ValueError('exact checkout')
+          for pin in pins:
+           name=pin['name'];assert Path(name).name==name and name not in ('.','..')
+           h=git('rev-parse','HEAD:.qa/pixelduet-pinned-profile/'+name).decode().strip()
+           b=git('cat-file','blob',h)
+           if h!=pin['git'] or len(b)!=pin['bytes'] or hashlib.sha256(b).hexdigest()!=pin['sha256'] or hashlib.sha1(b'blob '+str(len(b)).encode()+bytes([0])+b).hexdigest()!=h:raise ValueError('exact QA blob mismatch '+name)
+           with (root/name).open('xb') as f:f.write(b)
+           if (root/name).read_bytes()!=b:raise ValueError('binary QA readback')
+          with (root/'transport.json').open('x',encoding='utf-8') as f:json.dump({'head':head,'rows':pins,'normalization':False,'actualBinaryReadback':True},f,indent=2)
+          '@
+          [IO.File]::WriteAllText($bootstrap,$code,[Text.UTF8Encoding]::new($false))
+          & $py.Source -B $bootstrap $env:GITHUB_WORKSPACE $raw
+          if($LASTEXITCODE-ne0){throw 'Exact binary source admission failed'}
+      - name: Stable same-source native profile and exact fixed product resource cohort
+        shell: pwsh
+        timeout-minutes: 26
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:RUNNER_TEMP 'pixelduet-pinned-proof-qa'
+          & (Join-Path $qa 'run.ps1') -Repo $env:GITHUB_WORKSPACE -QA $qa
+          if($LASTEXITCODE-ne0){throw 'Actual fixed product profile HOLD'}
+      - name: Retain raw evidence (no app preferences or release binary)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-pinned-resource-profile-actual-NOT-RELEASE
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/pixelduet-pinned-proof-qa/transport.json
+            ${{ runner.temp }}/pixelduet-pinned-proof-evidence/**
