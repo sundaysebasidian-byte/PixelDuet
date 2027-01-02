@@ -1,0 +1,48 @@
+{
+  "schema": "pixelduet-windows-public-ui-shell-ota-v1",
+  "authorized": true,
+  "plannedBranch": "qa/pixelduet-windows-public-ui-shell-011-012-r3",
+  "repository": "sundaysebasidian-byte/PixelDuet",
+  "base": "c2d285866bfc37ef36d4b6f7e70e827d8a24e54d",
+  "old": {
+    "version": "0.1.1",
+    "build": 2,
+    "productCommit": "cfd02d37661c086c16d183eb93cb2b30e55e8e97",
+    "zipURL": "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/windows-v0.1.1/Pixel-Duet-Windows-x64.zip",
+    "zipBytes": 3197968,
+    "zipSHA256": "8f7d9ec554cb6b8c332cf4a4202d40063209e54001dbef59a07658b7e59f9c53",
+    "exeBytes": 7402496,
+    "exeSHA256": "d173de1fdde6a6c56e4e50e0adce43646e6fed24482ba8029c8a6edcbf23007c",
+    "releaseID": 504512444,
+    "zipAssetID": 974049651,
+    "exeAssetID": 974049649
+  },
+  "next": {
+    "version": "0.1.2",
+    "build": 3,
+    "productCommit": "c14fb656220363e7ddcad040382da7767cd8de0f",
+    "zipURL": "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/windows-v0.1.2/Pixel-Duet-Windows-x64.zip",
+    "zipBytes": 3217871,
+    "zipSHA256": "19cb11768e77fb2878f27340d5a93bf7c197c4f5c46934d7cc6999b7bf4719cf",
+    "exeURL": "https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/windows-v0.1.2/PixelDuet.exe",
+    "exeBytes": 7408128,
+    "exeSHA256": "65c0e7f9cc68c0a2bb5238599f48088762eb5810ecd24dd02c72e9ca6a39dcd0",
+    "releaseID": 504883959,
+    "zipAssetID": 975810989,
+    "exeAssetID": 975810990
+  },
+  "feed": {
+    "url": "https://raw.githubusercontent.com/sundaysebasidian-byte/PixelDuet/trunk/updates/windows-stable.json",
+    "sha256": "9a518b765e21e0bbb62c6eefab0ffa975e1d73813ed8acff9c96143c6535d424",
+    "publicSPKISHA256": "d90f1e7070160e7ec0cba255287addc83cb438c70957c0915c0a509ac93bb27a"
+  },
+  "originalNative": {
+    "gitBlob": "3af47700318e36ec52678bdbcbe4cf4e1dd8d234",
+    "sha256": "dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c"
+  },
+  "priorProof": {
+    "run": 52896794512,
+    "job": 163761770928,
+    "scope": "seeded real old signed helper replacement/recovery; direct --install, not original UI discovery/consent or shell shortcuts"
+  }
+}
