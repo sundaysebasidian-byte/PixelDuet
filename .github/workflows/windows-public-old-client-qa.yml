@@ -1,0 +1,76 @@
+name: Existing public Windows old-client delivery QA
+
+on:
+  push:
+    branches: [qa/pixelduet-windows-public-ui-shell-011-012-r2]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-public-ota:
+    if: github.repository_id == 1482432008 && github.repository_owner_id == 292981763 && github.actor_id == 292981763 && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/qa/pixelduet-windows-public-ui-shell-011-012-r2'
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Exact public original input and isolated source preflight
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $head=(git rev-parse HEAD).Trim()
+          if($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA){throw 'Exact checkout mismatch'}
+          if((git rev-list --parents -n1 HEAD).Trim() -cne "$head c2d285866bfc37ef36d4b6f7e70e827d8a24e54d" -or $LASTEXITCODE -ne 0){throw 'Original exact formal parent mismatch'}
+          if((git rev-parse 'HEAD^1^{tree}').Trim() -cne '14742d4c028f48af747db69d4de014bf67127f5c' -or $LASTEXITCODE -ne 0){throw 'Original exact formal tree mismatch'}
+          $changed=@(git diff --name-status HEAD^ HEAD)
+          if($LASTEXITCODE -ne 0){throw 'Source diff failed'}
+          $allow=@('.github/workflows/windows-public-old-client-qa.yml','Tests/UpdateQA/HostedWindowsPublic/README.md','Tests/UpdateQA/HostedWindowsPublic/binding-hosted.json','Tests/UpdateQA/HostedWindowsPublic/native.cs','Tests/UpdateQA/HostedWindowsPublic/run-public-ui.ps1','Tests/UpdateQA/HostedWindowsPublic/test_verify_receipt.py','Tests/UpdateQA/HostedWindowsPublic/verify_receipt.py')
+          $expected=@($allow|ForEach-Object {"A`t$_"})
+          if($changed.Count -ne $expected.Count -or @(Compare-Object -CaseSensitive ($changed|Sort-Object) ($expected|Sort-Object)).Count -ne 0){throw 'Exactly seven additive QA leaves required'}
+          $root=Join-Path $env:RUNNER_TEMP 'pixelduet-public-ota-originals'
+          if(Test-Path -LiteralPath $root){throw 'Original input staging must be fresh'}
+          New-Item -ItemType Directory -Path $root|Out-Null
+          $qp='Tests/UpdateQA/HostedWindowsPublic'
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop|Where-Object {$_.Source -notmatch '[\\/]WindowsApps[\\/]'}|Select-Object -First 1
+          if(!$py){throw 'No real runner Python'}
+          # Materialize the exact Git blob; hosted autocrlf cannot change the proven native helper.
+          & $py.Source -B -c 'import pathlib,subprocess,sys; pathlib.Path(sys.argv[1]).write_bytes(subprocess.check_output(["git","cat-file","blob","HEAD:Tests/UpdateQA/HostedWindowsPublic/native.cs"]))' (Join-Path $root 'native.cs')
+          if($LASTEXITCODE -ne 0){throw 'Exact original native blob materialization failed'}
+          $nativeHash=(Get-FileHash -LiteralPath (Join-Path $root 'native.cs')).Hash.ToLowerInvariant()
+          if($nativeHash -cne 'dbef08b93cbc928c0e1a43117920ba8dd1ed7cce6cdc3e03a3aba10fb9a4598c'){throw 'Original native process helper changed'}
+          $c=Get-Content -LiteralPath (Join-Path $qp 'binding-hosted.json') -Raw -Encoding UTF8|ConvertFrom-Json
+          if($c.authorized -isnot [bool] -or !$c.authorized){throw 'Inactive binding'}
+          if($c.old.zipURL -cne 'https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/windows-v0.1.1/Pixel-Duet-Windows-x64.zip' -or $c.next.zipURL -cne 'https://github.com/sundaysebasidian-byte/PixelDuet/releases/download/windows-v0.1.2/Pixel-Duet-Windows-x64.zip' -or $c.feed.url -cne 'https://raw.githubusercontent.com/sundaysebasidian-byte/PixelDuet/trunk/updates/windows-stable.json'){throw 'Original public inputs only'}
+          foreach($x in @(@{name='old.zip';url=$c.old.zipURL;size=3197968;sha='8f7d9ec554cb6b8c332cf4a4202d40063209e54001dbef59a07658b7e59f9c53'},@{name='new.zip';url=$c.next.zipURL;size=3217871;sha='19cb11768e77fb2878f27340d5a93bf7c197c4f5c46934d7cc6999b7bf4719cf'},@{name='feed-public.json';url=$c.feed.url;size=0;sha='9a518b765e21e0bbb62c6eefab0ffa975e1d73813ed8acff9c96143c6535d424'})){
+            $dest=Join-Path $root $x.name
+            Invoke-WebRequest -UseBasicParsing -Uri $x.url -OutFile $dest -MaximumRedirection 5 -TimeoutSec 60
+            if((Get-FileHash -LiteralPath $dest).Hash.ToLowerInvariant() -cne $x.sha -or ($x.size -gt 0 -and (Get-Item -LiteralPath $dest).Length -ne $x.size)){throw 'Public original artifact/feed drift'}
+          }
+          & $py.Source -B -m unittest discover -s $qp -p test_verify_receipt.py -v
+          if($LASTEXITCODE -ne 0){throw 'Receipt reducer self-tests failed'}
+          [ordered]@{head=$head;tree=(git rev-parse 'HEAD^{tree}').Trim();parent='c2d285866bfc37ef36d4b6f7e70e827d8a24e54d';run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;inputSHA256=@{old=(Get-FileHash -LiteralPath (Join-Path $root 'old.zip')).Hash.ToLowerInvariant();next=(Get-FileHash -LiteralPath (Join-Path $root 'new.zip')).Hash.ToLowerInvariant();feed=(Get-FileHash -LiteralPath (Join-Path $root 'feed-public.json')).Hash.ToLowerInvariant();native=$nativeHash};publicOnly=$true;productionSigning=$false}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $root 'preflight.json') -Encoding UTF8
+      - name: Actual old public menu discovery, consent, replacement and original shell wrappers
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'pixelduet-public-ota-originals'
+          $ev=Join-Path $env:RUNNER_TEMP 'pixelduet-public-ota-observed'
+          $qp='Tests/UpdateQA/HostedWindowsPublic'
+          & (Join-Path $qp 'run-public-ui.ps1') -Binding (Join-Path $qp 'binding-hosted.json') -ExpectedQACommit $env:GITHUB_SHA -OldZip (Join-Path $root 'old.zip') -NewZip (Join-Path $root 'new.zip') -NativeCS (Join-Path $root 'native.cs') -Evidence $ev
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop|Where-Object {$_.Source -notmatch '[\\/]WindowsApps[\\/]'}|Select-Object -First 1
+          if(!$py){throw 'No actual runner Python'}
+          & $py.Source -B (Join-Path $qp 'verify_receipt.py') $ev $env:GITHUB_SHA (Join-Path $ev 'independent-reduced.json')
+          if($LASTEXITCODE -ne 0){throw 'Actual native stages incomplete'}
+      - name: Preserve only owned public-input and native stage receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-public-old-client-ota-evidence
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pixelduet-public-ota-originals/preflight.json
+            ${{ runner.temp }}/pixelduet-public-ota-observed/*.json
+            ${{ runner.temp }}/pixelduet-public-ota-observed/*.png
