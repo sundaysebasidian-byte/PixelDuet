@@ -1,0 +1,109 @@
+name: Windows native QA
+
+on:
+  push:
+    branches: [trunk]
+    paths:
+      - 'Windows/**'
+      - 'Sources/PixelDuet/Art/**'
+      - 'Sources/PixelDuet/Runtime/DuetScore.swift'
+      - 'Sources/PixelDuet/Desktop/PetWardrobeMenu.swift'
+      - 'Tests/Art/**'
+      - 'LICENSE'
+      - '.github/workflows/windows-native.yml'
+  pull_request:
+    paths:
+      - 'Windows/**'
+      - 'Sources/PixelDuet/Art/**'
+      - 'Sources/PixelDuet/Runtime/DuetScore.swift'
+      - 'Sources/PixelDuet/Desktop/PetWardrobeMenu.swift'
+      - 'Tests/Art/**'
+      - 'LICENSE'
+      - '.github/workflows/windows-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-native:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      GOENV: 'off'
+      GOWORK: 'off'
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOAMD64: v1
+      GOFLAGS: ''
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+          cache: false
+      - name: Exact checkout and ordinary native build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $ev=Join-Path $env:RUNNER_TEMP 'pixelduet-windows-native'
+          $dist=Join-Path $env:RUNNER_TEMP 'pixelduet-windows-candidate'
+          if(Test-Path $ev){throw 'Unexpected previous native receipt'}
+          if(Test-Path $dist){throw 'Unexpected previous candidate'}
+          New-Item -ItemType Directory -Path $ev|Out-Null
+          $head=(git rev-parse HEAD).Trim()
+          if($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA){throw 'Exact checkout mismatch'}
+          $tree=(git rev-parse 'HEAD^{tree}').Trim()
+          if($LASTEXITCODE -ne 0 -or !$tree){throw 'Missing checkout tree'}
+          git ls-tree -r -l HEAD|Set-Content -LiteralPath (Join-Path $ev 'source-tree.txt') -Encoding utf8
+          if($LASTEXITCODE -ne 0){throw 'Source roster failed'}
+          $go=(Get-Command go.exe -CommandType Application -All -ErrorAction Stop|Select-Object -First 1).Source
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop|Where-Object {$_.Source -notmatch '[\\/]WindowsApps[\\/]'}|Select-Object -First 1
+          if(!$py){throw 'No real Python interpreter'}
+          $goVersion=(& $go version).Trim()
+          if($LASTEXITCODE -ne 0 -or $goVersion -cne 'go version go1.27.5 windows/amd64'){throw 'Go version mismatch'}
+          $pyVersion=(& $py.Source -c 'import sys; assert sys.version_info >= (3,10); print(sys.version.split()[0])').Trim()
+          if($LASTEXITCODE -ne 0 -or !$pyVersion){throw 'Python version mismatch'}
+          [ordered]@{Revision=$head;Tree=$tree;Run=$env:GITHUB_RUN_ID;Attempt=$env:GITHUB_RUN_ATTEMPT;Architecture=$env:RUNNER_ARCH;Go=$goVersion;GoSHA256=(Get-FileHash -LiteralPath $go).Hash.ToLowerInvariant();Python=$pyVersion}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $ev 'checkout.json') -Encoding utf8
+          & $py.Source -B -m unittest discover -s Windows/tools -p 'test_native_ci_receipt.py'
+          if($LASTEXITCODE -ne 0){throw 'Receipt reducer self-test failed'}
+          & .\Windows\build.ps1 -Destination $dist -Python $py.Source -Go $go -TestEvidenceDir (Join-Path $ev 'tests')
+          & $py.Source -B Windows/tools/verify_native_ci.py tests (Join-Path $ev 'tests/list.txt') (Join-Path $ev 'tests/native.jsonl') (Join-Path $ev 'native-tests.json')
+          if($LASTEXITCODE -ne 0){throw 'Incomplete native test receipt'}
+          & $py.Source -B Windows/tools/verify_native_ci.py package $dist (Join-Path $ev 'candidate-package.json')
+          if($LASTEXITCODE -ne 0){throw 'Candidate package receipt failed'}
+      - name: Owned visible desktop smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $ev=Join-Path $env:RUNNER_TEMP 'pixelduet-windows-native'
+          $dist=Join-Path $env:RUNNER_TEMP 'pixelduet-windows-candidate'
+          $legacy=Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+          if(!(Test-Path -LiteralPath $legacy -PathType Leaf)){throw 'Missing inbox Windows PowerShell'}
+          & $legacy -NoProfile -NonInteractive -File .\Windows\tools\desktop-smoke.ps1 -Exe (Join-Path $dist 'PixelDuet.exe') -Evidence (Join-Path $ev 'desktop')
+          if($LASTEXITCODE -ne 0){throw 'Owned desktop native smoke failed'}
+          $py=Get-Command python.exe -CommandType Application -All -ErrorAction Stop|Where-Object {$_.Source -notmatch '[\\/]WindowsApps[\\/]'}|Select-Object -First 1
+          if(!$py){throw 'No real Python interpreter'}
+          & $py.Source -B Windows/tools/verify_native_ci.py desktop $dist (Join-Path $ev 'desktop') (Join-Path $ev 'desktop.json')
+          if($LASTEXITCODE -ne 0){throw 'Incomplete owned desktop receipt'}
+      - name: Preserve only ordinary QA evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-native-evidence
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/pixelduet-windows-native/*.json
+            ${{ runner.temp }}/pixelduet-windows-native/source-tree.txt
+            ${{ runner.temp }}/pixelduet-windows-native/tests/list.txt
+            ${{ runner.temp }}/pixelduet-windows-native/tests/native.jsonl
+            ${{ runner.temp }}/pixelduet-windows-native/desktop/result.json
+            ${{ runner.temp }}/pixelduet-windows-native/desktop/failure.json
+            ${{ runner.temp }}/pixelduet-windows-native/desktop/vitals.png
+            ${{ runner.temp }}/pixelduet-windows-native/desktop/orange.png
+            ${{ runner.temp }}/pixelduet-windows-native/desktop/cat.png
+            ${{ runner.temp }}/pixelduet-windows-native/desktop/orange-click.png
