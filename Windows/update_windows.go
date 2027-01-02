@@ -34,10 +34,9 @@ func scheduleUpdates() {
 	}
 }
 func weeklyUpdate() {
-	if s, e := os.Stat(filepath.Join(dir(), "last-check")); e == nil && time.Since(s.ModTime()) < 7*24*time.Hour {
-		return
+	if weeklyUpdateDue(dir(), time.Now()) {
+		startUpdate(false)
 	}
-	startUpdate(false)
 }
 func installed() bool {
 	exe, e := os.Executable()
@@ -70,13 +69,16 @@ func startUpdate(manual bool) {
 			r.m, e = unpack(r.env, updatePublicKey)
 		}
 		r.err = e
-		if e == nil {
-			os.MkdirAll(dir(), 0700)
-			os.WriteFile(filepath.Join(dir(), "last-check"), []byte(time.Now().UTC().Format(time.RFC3339)), 0600)
-		}
-		updates <- r
-		syscall.NewLazyDLL("user32.dll").NewProc("PostMessageW").Call(ctl, 0x8022, 0, 0)
+		publishUpdateResult(r)
 	}()
+}
+
+// Keep receipt I/O off the UI thread. A verified feed alone is not a
+// completed installed newer-build check: its download can still fail.
+func publishUpdateResult(r updateResult) {
+	_ = recordCompletedWeeklyCheck(dir(), time.Now(), r.err, r.m.Build > currentBuild, installed(), r.staged)
+	updates <- r
+	syscall.NewLazyDLL("user32.dll").NewProc("PostMessageW").Call(ctl, 0x8022, 0, 0)
 }
 func stage(r updateResult) error {
 	f, e := fetch(r.m.url())
@@ -135,8 +137,7 @@ func finishUpdate() {
 		go func() {
 			r.err = stage(r)
 			r.staged = true
-			updates <- r
-			syscall.NewLazyDLL("user32.dll").NewProc("PostMessageW").Call(ctl, 0x8022, 0, 0)
+			publishUpdateResult(r)
 		}()
 		return
 	}
