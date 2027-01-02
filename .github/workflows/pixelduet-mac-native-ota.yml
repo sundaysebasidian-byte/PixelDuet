@@ -1,0 +1,40 @@
+name: PixelDuet original enrolled Mac 0.1.9 to 0.1.10 native OTA
+on:
+  push:
+    branches: [qa/pixelduet-mac-019-0110-native-ota-20270102]
+permissions:
+  contents: read
+jobs:
+  native-old-client:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact immutable QA-only source and runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_REPOSITORY_ID" = 1482432008
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD^)" = c2d285866bfc37ef36d4b6f7e70e827d8a24e54d
+          diff -u <(printf '%s\n' .github/workflows/pixelduet-mac-native-ota.yml Tests/UpdateQA/HostedOldClient/owned-native.swift Tests/UpdateQA/HostedOldClient/run.py) <(git diff-tree --no-commit-id --name-only -r HEAD^ HEAD)
+          test -z "$(git status --porcelain)"
+          sw_vers
+          swiftc --version
+      - name: Original public signed feed and exact old-client automatic discovery, consented install and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u Tests/UpdateQA/HostedOldClient/run.py "$RUNNER_TEMP/pixelduet-native-ota-evidence"
+      - name: Preserve actual owned fixture evidence, not packages or machine data
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pixelduet-native-old-client-019-0110
+          if-no-files-found: error
+          path: ${{ runner.temp }}/pixelduet-native-ota-evidence
